@@ -616,6 +616,13 @@ def todoist_task(task_id, completed_at, project_id="p-inbox", **extra):
     return task
 
 
+# Still open: GET /tasks/{id} returns these, and only these. t-report's parent
+# chain is Finance -> Quarterly reporting.
+TODOIST_ACTIVE_TASKS = {
+    "t-parent": {"id": "t-parent", "content": "Quarterly reporting", "parent_id": "t-root"},
+    "t-root": {"id": "t-root", "content": "Finance", "parent_id": None},
+}
+
 TODOIST_TASKS = [
     todoist_task("t-milk", "2026-10-01T18:30:15.123456Z", "p-home", content="Buy milk, eggs", section_id="s-errands",
                  priority=4, labels=["shop", "errand"], added_at="2026-09-30T10:00:00.000000Z",
@@ -672,6 +679,9 @@ TODOIST_STATS = {
 }
 
 
+_MISSING = object()
+
+
 def _todoist_time(raw):
     return datetime.fromisoformat(raw.replace("Z", "+00:00"))
 
@@ -688,6 +698,7 @@ class FakeTodoist:
         self.token = TODOIST_TOKEN
         self.page_size = page_size
         self.tasks = copy.deepcopy(TODOIST_TASKS)
+        self.active_tasks = copy.deepcopy(TODOIST_ACTIVE_TASKS)
         self.events = copy.deepcopy(TODOIST_EVENTS)
         self.stats = copy.deepcopy(TODOIST_STATS)
         self.calls: List[Tuple[str, Dict[str, str]]] = []
@@ -708,6 +719,8 @@ class FakeTodoist:
                     code, headers = outer.fail[path].pop(0)
                     return self._send(code, {"error": "failed"}, headers)
                 answer = outer.answer(path, params)
+                if answer is _MISSING:
+                    return self._send(404, {"error": f"not found: {path}"})
                 if answer is None:
                     return self._send(400, {"error": f"bad request on {path}"})
                 self._send(200, answer)
@@ -763,6 +776,9 @@ class FakeTodoist:
             return None if items is None else self._page(items, "results", params)
         if path == "/tasks/completed/stats":
             return self.stats
+        if path.startswith("/tasks/") and path.count("/") == 2:
+            task = self.active_tasks.get(path.rsplit("/", 1)[1])
+            return _MISSING if task is None else task
         return None
 
     def paths(self):

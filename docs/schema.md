@@ -295,7 +295,7 @@ completion rewritten overwrites itself), project names as tags.
 
 | Measurement | Tags | Fields | Written by |
 |---|---|---|---|
-| `todoist_task_completed` | `task_id`, `project`, `section`, `priority` (`p1`...`p4`), `recurring`, `subtask` (no `source`, no `user`) | `count` (int), `lead_time_hours` (float), `postponed_count` (int), `duration_minutes` (int), `late_days` (int), `content` (str), `labels` (str) | Tributary: `todoist` |
+| `todoist_task_completed` | `task_id`, `project`, `section`, `priority` (`p1`...`p4`), `recurring`, `subtask` (no `source`, no `user`) | `count` (int), `lead_time_hours` (float), `postponed_count` (int), `duration_minutes` (int), `late_days` (int), `content` (str), `labels` (str), `parent_path` (str) | Tributary: `todoist` |
 | `todoist_completion` | `task_id`, `project` (no `source`, no `user`) | `count` (int), `content` (str) | Tributary: `todoist` |
 | `todoist_karma` | none (no `source`, no `user`) | `karma` (float) | Tributary: `todoist` |
 | `todoist_stats` | none (no `source`, no `user`) | `karma` (float), `completed_count` (int), `daily_goal` (int), `weekly_goal` (int), `current_daily_streak` (int), `max_daily_streak` (int), `current_weekly_streak` (int), `max_weekly_streak` (int) | Tributary: `todoist` |
