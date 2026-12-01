@@ -400,6 +400,9 @@ a.btn { text-decoration: none; }
 }
 .tb-fold[open] > summary::before, .tb-fold-panel[open] > summary h2::before { transform: rotate(180deg); }
 .tb-fold[open] > summary { margin-bottom: .9rem; }
+.tb-options { font-size: .84rem; }
+.tb-options th[scope="row"] { white-space: nowrap; font-weight: 600; }
+.tb-options td, .tb-options th { vertical-align: top; }
 .tb-fold-panel > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; }
 .tb-fold-panel > summary h2 { margin: 0; }
 

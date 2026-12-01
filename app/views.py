@@ -91,6 +91,7 @@ def card(db: Session, connector: Connector, hidden: bool = False,
         # whose value nothing would apply.
         "schedule_capable": connector.has_api or connector.watch_dir is not None,
         "file_types": connector.file_types,
+        "data_options": connector.data_options,
         "required_env": connector.required_env,
         # What to do when the variables alone don't say it (connect on the page).
         "setup_hint": connector.setup_hint() if state == "unconfigured" else None,

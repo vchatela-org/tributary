@@ -14,7 +14,8 @@ from app.config import settings
 from app.connectors import whoop, whoop_api, whoop_export
 from app.connectors.base import ConnectorError
 from app.points import encode
-from app.schema import DAILY_ACTIVITY, EXERCISE, SLEEP_SESSION
+from app.schema import (BODY_COMPOSITION, DAILY_ACTIVITY, EXERCISE, HEALTHSPAN, HEART_RATE, SLEEP_SESSION,
+                        SLEEP_STAGE, STRENGTH_ESTIMATE, STRENGTH_SET, STRESS, VO2_MAX)
 from tests.fakes import (WHOOP_CYCLES_HEADER, WHOOP_EXPORT, WHOOP_JOURNAL_HEADER, WHOOP_NOTE, WHOOP_SLEEPS_HEADER,
                          parse, write_whoop_export)
 
@@ -419,7 +420,8 @@ def test_the_journal_keeps_custom_questions_and_never_a_note(whoop_connector, tm
     assert sorted(lines) == sorted(JOURNAL)
     assert all(WHOOP_NOTE not in line and "glasses" not in line for line in lines)
     assert whoop.JOURNAL.field_types == {"answered_yes": int, "count": int, "recovery_score": float,
-                                         "hrv_rmssd_ms": float, "asleep_s": int, "strain": float}
+                                         "hrv_rmssd_ms": float, "asleep_s": int, "strain": float,
+                                         "magnitude": float, "time_min": int}
     assert whoop.JOURNAL.tag_keys == ("source", "user", "question")
 
 
@@ -597,7 +599,9 @@ def test_the_app_s_settings_are_named_when_missing(whoop_connector, monkeypatch)
 
 
 def test_the_declared_series(whoop_connector):
-    assert whoop.WhoopConnector.measurements == (SLEEP_SESSION, whoop.JOURNAL, DAILY_ACTIVITY, EXERCISE)
+    assert whoop.WhoopConnector.measurements == (SLEEP_SESSION, whoop.JOURNAL, DAILY_ACTIVITY, EXERCISE,
+                                                 SLEEP_STAGE, HEART_RATE, STRESS, VO2_MAX, HEALTHSPAN,
+                                                 BODY_COMPOSITION, STRENGTH_SET, STRENGTH_ESTIMATE)
     assert whoop_connector.watch_dir is None and whoop_connector.file_types == (".zip", ".csv")
     assert SLEEP_SESSION.tag_keys == ("source", "user", "kind")
     assert DAILY_ACTIVITY.tag_keys == ("source", "user")

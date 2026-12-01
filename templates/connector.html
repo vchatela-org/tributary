@@ -115,6 +115,27 @@
   {% else %}
     <p class="tb-hint">The export this source takes. Tributary checks it first — nothing is written — and then
       imports exactly what the check showed.</p>
+    {% if c.data_options %}
+    {# Several ways to get the data (WHOOP's API and two exports): say which
+       brings what, and that the box below takes any of the files. #}
+    <details class="tb-fold mb-3" id="data-options">
+      <summary>Which file? {{ c.label }} gives your data {{ c.data_options | length }} ways</summary>
+      <div class="table-responsive">
+        <table class="table table-sm tb-options mb-2">
+          <thead><tr><th scope="col">Way</th><th scope="col">How to get it</th><th scope="col">Wait</th>
+            <th scope="col">What it brings</th></tr></thead>
+          <tbody>
+            {% for option in c.data_options %}
+            <tr><th scope="row">{{ option.label }}</th><td>{{ option.how }}</td><td>{{ option.wait }}</td>
+              <td>{{ option.gives }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="tb-hint mb-0">Drop either export below, as it came: Tributary recognises which one it is. Each
+        lands on the API's points without overwriting them, so they can be combined.</p>
+    </details>
+    {% endif %}
     <form method="post" action="/connectors/{{ c.key }}/check" enctype="multipart/form-data">
       <div class="tb-drop">
         <i class="bi bi-file-earmark-arrow-up"></i>

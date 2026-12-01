@@ -94,13 +94,19 @@ time*.
 
 | Measurement | Tags | Fields | Written by |
 |---|---|---|---|
-| `body_composition` | `source`, `user`, `scale`, `user_id` | `weight_kg` (float), `bmi` (float), `body_fat_pct` (float), `body_water_pct` (float), `muscle_pct` (float), `bone_pct` (float), `bmr_kcal` (float), `visceral_fat` (float), `subcutaneous_fat_pct` (float), `protein_pct` (float), `body_age` (float), `lean_body_mass_kg` (float), `fat_free_weight_kg` (float), `heart_rate_bpm` (float), `cardiac_index` (float), `body_shape` (float) | Tributary: `renpho`. Other tools (a scale's history import...) under their own `source`, every field a float |
+| `body_composition` | `source`, `user`, `scale`, `user_id` | `weight_kg` (float), `bmi` (float), `body_fat_pct` (float), `body_water_pct` (float), `muscle_pct` (float), `bone_pct` (float), `bmr_kcal` (float), `visceral_fat` (float), `subcutaneous_fat_pct` (float), `protein_pct` (float), `body_age` (float), `lean_body_mass_kg` (float), `fat_free_weight_kg` (float), `heart_rate_bpm` (float), `cardiac_index` (float), `body_shape` (float) | Tributary: `renpho`, `whoop` (its privacy export: the weigh-ins typed into WHOOP). Other tools (a scale's history import...) under their own `source`, every field a float |
 | `body_levels` | `source`, `user`, `scale`, `user_id` | `weight_kg` (float), `bmi` (float), `body_fat_pct` (float), `subcutaneous_fat_pct` (float), `visceral_fat` (float), `lean_body_mass_kg` (float), `muscle_pct` (float), `bone_pct` (float), `body_age` (float), `bmr_kcal` (float), `body_water_pct` (float), `protein_pct` (float) | Tributary: `renpho` |
 | `body_thresholds` | `user` | `weight_kg_t1` (float), `weight_kg_t2` (float), `weight_kg_t3` (float), `weight_kg_min` (float), `weight_kg_max` (float), `bmi_t1` (float), `bmi_t2` (float), `bmi_t3` (float), `bmi_min` (float), `bmi_max` (float), `body_fat_pct_t1` (float), `body_fat_pct_t2` (float), `body_fat_pct_t3` (float), `body_fat_pct_t4` (float), `body_fat_pct_min` (float), `body_fat_pct_max` (float), `subcutaneous_fat_pct_t1` (float), `subcutaneous_fat_pct_t2` (float), `subcutaneous_fat_pct_min` (float), `subcutaneous_fat_pct_max` (float), `visceral_fat_t1` (float), `visceral_fat_t2` (float), `visceral_fat_t3` (float), `visceral_fat_min` (float), `visceral_fat_max` (float), `lean_body_mass_kg_t1` (float), `lean_body_mass_kg_t2` (float), `lean_body_mass_kg_min` (float), `lean_body_mass_kg_max` (float), `muscle_pct_t1` (float), `muscle_pct_t2` (float), `muscle_pct_min` (float), `muscle_pct_max` (float), `bone_pct_t1` (float), `bone_pct_t2` (float), `bone_pct_min` (float), `bone_pct_max` (float), `body_age_t1` (float), `body_age_min` (float), `body_age_max` (float), `bmr_kcal_t1` (float), `bmr_kcal_min` (float), `bmr_kcal_max` (float), `body_water_pct_t1` (float), `body_water_pct_t2` (float), `body_water_pct_min` (float), `body_water_pct_max` (float), `protein_pct_t1` (float), `protein_pct_t2` (float), `protein_pct_min` (float), `protein_pct_max` (float) | Tributary: `renpho` |
 | `medication` | `source`, `user`, `med`, `status` | `taken` (int), `app_status` (str), `dose` (float), `unit` (str), `delay_min` (int), `note` (str), `strength` (str) | Tributary: `mytherapy`, `medisafe` |
 | `nutrition` | `source`, `user`, `meal` | `energy_kcal` (float), `fat_g` (float), `carbs_g` (float), `protein_g` (float), `saturated_fat_g` (float), `polyunsaturated_fat_g` (float), `monounsaturated_fat_g` (float), `trans_fat_g` (float), `fiber_g` (float), `sugar_g` (float), `cholesterol_mg` (float), `sodium_mg` (float), `potassium_mg` (float) | Tributary: `myfitnesspal` |
-| `exercise` | `source`, `user`, `category`, `sport` | `activity` (str), `energy_kcal` (float), `duration_s` (int), `strain` (float), `avg_hr` (float), `max_hr` (float), `distance_m` (float), `altitude_gain_m` (float), `altitude_change_m` (float), `percent_recorded` (float), `zone0_s` (int), `zone1_s` (int), `zone2_s` (int), `zone3_s` (int), `zone4_s` (int), `zone5_s` (int), `zone1_pct` (float), `zone2_pct` (float), `zone3_pct` (float), `zone4_pct` (float), `zone5_pct` (float), `gps_enabled` (int) | Tributary: `myfitnesspal` (the first three fields), `whoop` |
-| `daily_activity` | `source`, `user` | `strain` (float), `energy_kcal` (float), `avg_hr` (float), `max_hr` (float), `steps` (int), `duration_s` (int) | Tributary: `whoop` |
+| `exercise` | `source`, `user`, `category`, `sport` | `activity` (str), `energy_kcal` (float), `duration_s` (int), `strain` (float), `avg_hr` (float), `max_hr` (float), `distance_m` (float), `altitude_gain_m` (float), `altitude_change_m` (float), `percent_recorded` (float), `zone0_s` (int), `zone1_s` (int), `zone2_s` (int), `zone3_s` (int), `zone4_s` (int), `zone5_s` (int), `zone1_pct` (float), `zone2_pct` (float), `zone3_pct` (float), `zone4_pct` (float), `zone5_pct` (float), `gps_enabled` (int), `steps` (int), `cardio_strain_pct` (float) | Tributary: `myfitnesspal` (the first three fields), `whoop` |
+| `daily_activity` | `source`, `user` | `strain` (float), `energy_kcal` (float), `avg_hr` (float), `max_hr` (float), `steps` (int), `duration_s` (int), `strain_target` (float), `strain_target_low` (float), `strain_target_high` (float) | Tributary: `whoop` |
+| `heart_rate` | `source`, `user` | `hr_bpm` (float), `skin_temp_c` (float) | Tributary: `whoop` (its privacy export) |
+| `stress` | `source`, `user`, `scope` (`day`, `sleep`, `non_activity`) | `high_s` (int), `medium_s` (int), `low_s` (int) | Tributary: `whoop` (its privacy export) |
+| `vo2_max` | `source`, `user` | `vo2_max` (float), `vo2_max_passive` (float), `vo2_max_active` (float), `percentile` (float) | Tributary: `whoop` (its privacy export) |
+| `healthspan` | `source`, `user` | `whoop_age` (float), `pace_of_aging` (float), `calibrating` (int) | Tributary: `whoop` (its privacy export) |
+| `strength_set` | `source`, `user`, `exercise`, `set` | `reps` (int), `weight_kg` (float), `duration_s` (int) | Tributary: `whoop` (its privacy export) |
+| `strength_estimate` | `source`, `user`, `exercise` | `one_rm_kg` (float) | Tributary: `whoop` (its privacy export) |
 | `footpath_step` | `source`, `user`, `side`, `pace` | `lift_cm` (float), `back_cm` (float), `reach_cm` (float), `width_cm` (float), `touchdown_cm` (float), `speed_mps` (float), `power_w` (float), `incline` (float) | Tributary: `stryd` |
 | `footpath_loop` | `source`, `user`, `run`, `side` | `phase` (int), `x_cm` (float), `y_cm` (float), `z_cm` (float), `steps` (int), `speed_mps` (float) | Tributary: `stryd` |
 | `footpath_segment` | `source`, `user`, `run`, `side` | `phase` (int), `km` (float), `km_end` (float), `elapsed_s` (int), `x_cm` (float), `y_cm` (float), `z_cm` (float), `steps` (int), `speed_mps` (float), `lift_cm` (float), `back_cm` (float), `reach_cm` (float), `width_cm` (float), `touchdown_cm` (float) | Tributary: `stryd` |
@@ -164,13 +170,39 @@ time*.
     `strain` is WHOOP's (0-21), `zone0_s` ...
     `zone5_s` the seconds spent in each heart-rate zone (zone 0 below zone
     1), `percent_recorded` the share of the workout with heart-rate data.
-    From WHOOP's export only: `zone1_pct` ... `zone5_pct` and
-    `gps_enabled` (0/1).
+    From WHOOP's app export only: `zone1_pct` ... `zone5_pct` and
+    `gps_enabled` (0/1); from its privacy export only: `steps` (counted
+    during the workout) and `cardio_strain_pct` (a strength workout's share
+    of strain from the heart, the rest being muscular), and `gps_enabled`
+    too.
 - `daily_activity`: one point per device day. WHOOP's is its physiological
   cycle, from one sleep onset to the next, stamped at its start (so usually
   the evening before the day it is named after). `energy_kcal` is the
   energy burned (WHOOP's kilojoules / 4.184), `steps` WHOOP's `step_count`,
-  `duration_s` absent while the cycle is still open (today's).
+  `duration_s` absent while the cycle is still open (today's). From WHOOP's
+  privacy export only: the day's strain target (`strain_target`) and the
+  band WHOOP gives around it (`strain_target_low`, `strain_target_high`).
+- `heart_rate`: a device's heart rate through the day, one point per sample
+  at its second (WHOOP's: one a minute, from its privacy export), with the
+  skin temperature read with it (`skin_temp_c`, absent outside 20-45 °C: the
+  strap off). Two samples in one second keep the later one.
+- `stress`: WHOOP's time in each stress zone over a cycle, at the cycle's
+  start (the time of its `daily_activity` point). `scope` is `day` (the
+  whole cycle), `sleep` or `non_activity` (awake, outside workouts).
+- `vo2_max`: WHOOP's weekly VO₂ max estimate (ml/kg/min) at 12:00 local on
+  its day, with the two it is made of (`vo2_max_passive`, from the heart
+  rate at rest; `vo2_max_active`, from GPS workouts) and the member's
+  `percentile` for their age and sex.
+- `healthspan`: WHOOP's weekly WHOOP Age (`whoop_age`, years) and pace of
+  aging (`pace_of_aging`, years of age per year), at 12:00 local on its day;
+  `calibrating` is 1 while WHOOP is still learning.
+- `strength_set`: one point per set logged in WHOOP's Strength Trainer, at
+  its time. `exercise` is WHOOP's name for it (a bounded vocabulary, as
+  `exercise`'s `activity`), `set` its number within that exercise in the
+  workout (two sets may share a second). `weight_kg` is 0 for a body-weight
+  set; `duration_s` is the set's time, for a timed one.
+- `strength_estimate`: WHOOP's estimate of an exercise's one-rep max
+  (`one_rm_kg`), at 12:00 local on the day it was made.
 - `footpath_step`: one point per step a Stryd Duo sampled (one every 2 to 7
   seconds per foot), at its second, running steps only (2 m/s or faster).
   The `_cm` fields are read on the foot's path through the stride, with the
@@ -200,10 +232,10 @@ goes with it. No *local time*: a sleep carries its own local minutes
 
 | Measurement | Tags | Fields | Written by |
 |---|---|---|---|
-| `sleep_session` | `source`, `user`, `kind` (`night`, `nap`) | `start` (int), `in_bed_s` (int), `asleep_s` (int), `awake_s` (int), `light_s` (int), `deep_s` (int), `rem_s` (int), `cycles` (int), `awakenings` (int), `tz_offset_min` (int), `bedtime_min` (int), `wake_min` (int), `score` (float), `respiration_rate` (float), `resting_hr` (float), `hrv_rmssd_ms` (float), `avg_spo2_pct` (float), `efficiency_pct` (float), `consistency_pct` (float), `recovery_score` (float), `skin_temp_c` (float), `calibrating` (int), `no_data_s` (int), `need_baseline_s` (int), `need_debt_s` (int), `need_strain_s` (int), `need_nap_s` (int), `sleep_need_s` (int), `sleep_debt_s` (int), `avg_hr` (float), `min_hr` (float), `max_hr` (float), `deep_pct` (float), `rating` (float), `sdnn_ms` (float), `noise_level` (float), `snore_s` (float), `tz` (str), `tags` (str), `note` (str), `manual` (bool) | Tributary: `whoop`, `sleep_as_android` |
-| `sleep_stage` | `source`, `user` | `level` (int), `stage` (str), `duration_s` (int) | Tributary: `sleep_as_android` (its export) |
+| `sleep_session` | `source`, `user`, `kind` (`night`, `nap`) | `start` (int), `in_bed_s` (int), `asleep_s` (int), `awake_s` (int), `light_s` (int), `deep_s` (int), `rem_s` (int), `cycles` (int), `awakenings` (int), `tz_offset_min` (int), `bedtime_min` (int), `wake_min` (int), `score` (float), `respiration_rate` (float), `resting_hr` (float), `hrv_rmssd_ms` (float), `avg_spo2_pct` (float), `efficiency_pct` (float), `consistency_pct` (float), `recovery_score` (float), `skin_temp_c` (float), `calibrating` (int), `no_data_s` (int), `need_baseline_s` (int), `need_debt_s` (int), `need_strain_s` (int), `need_nap_s` (int), `sleep_need_s` (int), `sleep_debt_s` (int), `latency_s` (int), `debt_after_s` (int), `optimal_start` (int), `optimal_end` (int), `avg_hr` (float), `min_hr` (float), `max_hr` (float), `deep_pct` (float), `rating` (float), `sdnn_ms` (float), `noise_level` (float), `snore_s` (float), `tz` (str), `tags` (str), `note` (str), `manual` (bool) | Tributary: `whoop`, `sleep_as_android` |
+| `sleep_stage` | `source`, `user` | `level` (int), `stage` (str), `duration_s` (int) | Tributary: `sleep_as_android` (its export), `whoop` (its privacy export) |
 | `sleep_vitals` | `source`, `user` | `hr_bpm` (float), `spo2_pct` (float), `sdnn_ms` (float) | Tributary: `sleep_as_android` (its export) |
-| `journal` | `source`, `user`, `question` | `answered_yes` (int), `count` (int), `recovery_score` (float), `hrv_rmssd_ms` (float), `asleep_s` (int), `strain` (float) | Tributary: `whoop` (from its export) |
+| `journal` | `source`, `user`, `question` | `answered_yes` (int), `count` (int), `recovery_score` (float), `hrv_rmssd_ms` (float), `asleep_s` (int), `strain` (float), `magnitude` (float), `time_min` (int) | Tributary: `whoop` (from its exports) |
 | `whoop_model` | `source`, `user`, `input` (`whoop`, `fitbit`, `garmin`) | `need_s` (float), `need_base_s` (float), `need_strain_s` (float), `need_debt_s` (float), `asleep_s` (float), `in_bed_s` (float), `efficiency` (float), `latency_s` (float), `sleep_score` (float), `consistency` (float), `recovery` (float), `strain_prev` (float), `day_strain` (float), `day_complete` (int) | Tributary: `whoop_model` (derived) |
 | `whoop_model_tonight` | `source`, `user`, `input` | `debt_s` (float), `base_s` (float), `efficiency` (float), `latency_s` (float), `need_s_strain8` (float), `need_s_strain12` (float), `need_s_strain16` (float), `strain_so_far` (float), `need_s_so_far` (float), `partial` (int), `run_s` (int), `night_start_s` (int), `night_end_s` (int), `synced_s` (int), `wake_day_s` (int), `night_asleep_s` (float), `usual_asleep_s` (float), `cut_short` (int) | Tributary: `whoop_model` (derived) |
 
@@ -221,7 +253,12 @@ goes with it. No *local time*: a sleep carries its own local minutes
   - WHOOP's own: `efficiency_pct`, `consistency_pct`; `no_data_s`; the sleep
     it says was needed (`need_baseline_s` plus `need_debt_s`,
     `need_strain_s`, `need_nap_s`, which may be negative), and, from its
-    export, `sleep_need_s` and `sleep_debt_s`. The recovery WHOOP scores
+    exports, `sleep_need_s` and `sleep_debt_s` (the debt carried into the
+    night: `need_debt_s` as the exports round it); from its privacy export
+    only, `debt_after_s` (the debt left after the sleep), `latency_s` (the
+    time it took to fall asleep) and `optimal_start` / `optimal_end` (the
+    "optimal sleep times" WHOOP gave for that night, epoch seconds like
+    `start`). The recovery WHOOP scores
     from the night lands on that night's point: `recovery_score` (0-100),
     `resting_hr`, `hrv_rmssd_ms`, `avg_spo2_pct`, `skin_temp_c`, and
     `calibrating` (1 while WHOOP is still learning the member's baselines).
@@ -234,12 +271,14 @@ goes with it. No *local time*: a sleep carries its own local minutes
     free text, written only with `TRIBUTARY_SLEEP_AS_ANDROID_NOTES`) are
     text: the hashtags are a vocabulary the user chose and are always
     written, the note is not.
-- `sleep_stage`: Sleep as Android's hypnogram, one point per segment at its
-  start. `level` is Garmin's `SleepStageLevel` scale (0 deep, 1 light,
+- `sleep_stage`: a hypnogram (Sleep as Android's; WHOOP's, from its privacy
+  export), one point per segment at its start. `level` is Garmin's `SleepStageLevel` scale (0 deep, 1 light,
   2 rem, 3 awake) so hypnograms line up across sources, `stage` repeats it
   as a word, `duration_s` is the segment. The app draws REM on top of light
   and awake on top of either, so segments are flattened with a precedence
-  (awake, rem, deep, light): each moment counts once.
+  (awake, rem, deep, light): each moment counts once. WHOOP's brief
+  disturbances count as awake, as WHOOP counts them (its light and awake
+  totals are the light segments less them, and the wake ones plus them).
 - `sleep_vitals`: Sleep as Android's samples during a session, at their
   time: whichever the app recorded -- `hr_bpm`, `spo2_pct`, `sdnn_ms`.
   Both of these carry milliseconds in the export and whole seconds here
@@ -259,6 +298,9 @@ goes with it. No *local time*: a sleep carries its own local minutes
     cycle it is keyed to (`recovery_score`, `hrv_rmssd_ms`, `asleep_s`,
     `strain`), so a panel can compare recovery, sleep and strain on days a
     question was answered yes against no without joining two measurements.
+    From the privacy export only: `magnitude`, the amount given with the
+    answer (drinks, hours outdoors...), and `time_min`, the time given
+    (local minutes after midnight).
 - `whoop_model`: WHOOP's models rebuilt from one device's nights, one point
   per night and `input` (the device), at the night's end like
   `sleep_session`. **Derived, never measured:** the [WHOOP models](connectors/whoop_model.md)

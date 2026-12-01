@@ -95,6 +95,16 @@ class FileImport:
     summary: List[str] = field(default_factory=list)
 
 
+class DataOption(NamedTuple):
+    """One way a source gives its data (an API, an export...), for the page's
+    "Which file?" guide: what it is, how to get it, how long that takes, and
+    what it brings that the others don't."""
+    label: str
+    how: str
+    wait: str
+    gives: str
+
+
 @dataclass
 class SyncResult:
     points: List[Point]
@@ -133,6 +143,9 @@ class Connector:
     # The dashboard that draws it, (title, Grafana uid): where its refresh page
     # sends the reader back to, when TRIBUTARY_GRAFANA_URL is set.
     dashboard: ClassVar[Optional[Tuple[str, str]]] = None
+    # The ways the source gives its data, when there are several (WHOOP's API,
+    # its app's export, its privacy export): the import panel explains them.
+    data_options: ClassVar[Tuple[DataOption, ...]] = ()
 
     def __init__(self) -> None:
         self.settings = self.settings_class()
