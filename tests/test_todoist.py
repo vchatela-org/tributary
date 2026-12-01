@@ -9,7 +9,7 @@ from app.config import settings
 from app.connectors import todoist
 from app.connectors.base import ConnectorError
 from app.points import encode
-from tests.fakes import TODOIST_STATS, TODOIST_TOKEN, parse, todoist_event
+from tests.fakes import TODOIST_STATS, TODOIST_TOKEN, parse, todoist_event, todoist_task
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -21,7 +21,7 @@ MILK = ("todoist_task_completed,priority=p1,project=Home,recurring=false,section
         "lead_time_hours=32.5,postponed_count=1i 1790879415")
 REPORT = ("todoist_task_completed,priority=p4,project=Old\\ project,recurring=false,subtask=true,task_id=t-report "
           'content="Write \\"Q3\\" report",count=1i,duration_minutes=2880i,late_days=5i,lead_time_hours=2542.75,'
-          "postponed_count=0i 1749973500")
+          'parent_path="Finance → Quarterly reporting",postponed_count=0i 1749973500')
 MILK_DONE = 'todoist_completion,project=Home,task_id=t-milk content="Buy milk, eggs",count=1i 1790879415'
 STATS = ("todoist_stats completed_count=42i,current_daily_streak=3i,current_weekly_streak=2i,daily_goal=5i,"
          "karma=1234.5,max_daily_streak=12i,max_weekly_streak=9i,weekly_goal=25i")
@@ -63,6 +63,27 @@ def test_completed_tasks_are_written_as_the_ported_job_wrote_them(todoist_api, t
     assert by_id["t-lost"][1]["project"] == "(unknown)"
     # Added after its completion (clock skew): no lead time.
     assert "lead_time_hours" not in by_id["t-gone"][2]
+    # A subtask carries its ancestors: the open parent was read, then its
+    # parent, both named from /tasks/{id}.
+    assert by_id["t-report"][2]["parent_path"] == '"Finance → Quarterly reporting"'
+
+
+def test_a_completed_parent_is_found_in_the_run_without_a_request(todoist_api, todoist_connector, with_text):
+    todoist_api.tasks += [todoist_task("t-parent", "2025-06-01T10:00:00Z", "p-old",
+                                       content="Quarterly reporting", parent_id="t-root"),
+                          todoist_task("t-root", "2025-05-01T10:00:00Z", "p-old", content="Finance")]
+    report = [parse(line) for line in of(lines_of(todoist_connector.sync(None)), "todoist_task_completed")
+              if "t-report" in line][0]
+    assert report[2]["parent_path"] == '"Finance → Quarterly reporting"'
+    assert "/tasks/t-parent" not in todoist_api.paths() and "/tasks/t-root" not in todoist_api.paths()
+
+
+def test_a_parent_that_can_no_longer_be_read_leaves_the_path_out(todoist_api, todoist_connector, with_text):
+    todoist_api.active_tasks.pop("t-parent")
+    report = [parse(line) for line in of(lines_of(todoist_connector.sync(None)), "todoist_task_completed")
+              if "t-report" in line][0]
+    assert "parent_path" not in report[2]
+    assert "/tasks/t-parent" in todoist_api.paths()
 
 
 def test_every_completion_is_a_point_recurring_ones_included(todoist_api, todoist_connector, with_text):
@@ -93,6 +114,7 @@ def test_no_stats_point_without_stats(todoist_api, todoist_connector):
 def test_the_task_text_is_left_out_unless_asked(todoist_api, todoist_connector):
     lines = lines_of(todoist_connector.sync(None))
     assert not [line for line in lines if "content=" in line or "labels=" in line]
+    assert not [path for path in todoist_api.paths() if path.startswith("/tasks/") and path.count("/") == 2]
     milk = [parse(line) for line in of(lines, "todoist_task_completed") if "t-milk" in line][0]
     assert set(milk[2]) == {"count", "duration_minutes", "late_days", "lead_time_hours", "postponed_count"}
 

@@ -43,6 +43,8 @@ ALLOWED_TEXT = {("MediaStats", "reading_session", "title"), ("MediaStats", "book
 # Medication dashboard's dose table shows it).
 OPT_IN_TEXT = {("TodoistStats", "todoist_task_completed", "content"),
                ("TodoistStats", "todoist_task_completed", "labels"),
+               # The subtask's ancestors' content, same opt-in as its own text.
+               ("TodoistStats", "todoist_task_completed", "parent_path"),
                ("TodoistStats", "todoist_completion", "content"),
                ("BodyStats", "medication", "note"),
                # Sleep as Android's comment free text: only with
