@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/vchatela-org/tributary/compare/v0.37.1...v0.38.0) (2026-11-30)
+
+
+### Features
+
+* **todoist:** write a subtask's parent path for the weekly review ([#167](https://github.com/vchatela-org/tributary/issues/167)) ([12b786f](https://github.com/vchatela-org/tributary/commit/12b786f9371a29caffaaed1344885430863e8557))
+
 ## [0.37.1](https://github.com/vchatela-org/tributary/compare/v0.37.0...v0.37.1) (2026-11-23)
 
 
