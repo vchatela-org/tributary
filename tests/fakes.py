@@ -1473,6 +1473,168 @@ def write_whoop_export(path, files=None, zipped=True):
     return Path(path)
 
 
+# WHOOP's privacy export (what it sends back to a request for a copy of one's
+# personal data), built by hand in its layout: folders, files split in parts,
+# PostgreSQL ranges, the API's ids. Its sleep, cycle and workout of 2026-10-01
+# are the API fixtures' above (same ids, same starts); the ones of 2026-03-09
+# are older than anything the API returns; `sleep-gone` is newer and unknown
+# to the API (deleted in the app). Invented values: nobody's data.
+WHOOP_PRIVACY_MESSAGE = "a private message to the coach"  # ggignore
+
+
+def _csv(header, *rows):
+    out = io.StringIO()
+    writer = csv.writer(out, quoting=csv.QUOTE_NONNUMERIC, lineterminator="\n")
+    writer.writerow(header)
+    writer.writerows(rows)
+    return out.getvalue()
+
+
+_SLEEP_SCORE_HEADER = ("activity_id", "score", "nap", "quality_duration", "latency", "debt_pre", "debt_post",
+                       "need_from_strain", "sleep_need", "habitual_sleep_need", "disturbances", "time_in_bed",
+                       "light_sleep_duration", "slow_wave_sleep_duration", "rem_sleep_duration", "cycles_count",
+                       "wake_duration", "no_data_duration", "arousal_time", "in_sleep_efficiency",
+                       "credit_from_naps", "respiratory_rate", "sleep_consistency", "total_wake_events",
+                       "optimal_sleep_times")
+_ACTIVITY_HEADER = ("activity_type_display_name", "created_at", "updated_at", "version", "activity_v1_id", "user_id",
+                    "cycle_id", "id", "timezone", "timezone_offset", "source", "score_state", "type", "source_id",
+                    "gps_enabled", "prior_during", "during")
+_METRICS_HEADER = ("hr", "accel_x", "accel_y", "accel_z", "skin_temp", "parsed_skin_temp", "ts")
+_METRICS = [(55, 0.48, 0.31, 0.9, 352, 35.2, "2025-04-01T00:00:00.857Z"),
+            (0, 0.48, 0.31, 0.9, 0, 0, "2025-04-01T00:01:01.419Z"),  # the strap off
+            (60, 0.51, -0.79, 0.26, 3561, 356.1, "2025-06-01T00:00:00.390Z")]
+
+WHOOP_PRIVACY = {
+    "report.html": "<p>Hello,</p>",
+    "Health/cycles.csv": _csv(
+        ("id", "created_at", "updated_at", "scaled_strain", "during", "user_id", "sleep_need", "predicted_end",
+         "timezone_offset", "days", "data_state", "day_kilojoules", "day_avg_heart_rate", "day_max_heart_rate"),
+        (1001, "2026-10-02T05:30:00.000+0000", "2026-10-02T22:00:00.000+0000", 12.4,
+         "['2026-10-01T21:10:00.500Z','2026-10-02T21:30:00.250Z')", 10129, "", "", "+0200",
+         "['2026-10-02','2026-10-03')", "complete", 8288.297, 68, 141),
+        (900, "2026-03-10T06:00:00.000+0000", "2026-03-10T22:00:00.000+0000", 9.8,
+         "['2026-03-09T22:00:00.000Z','2026-03-10T21:45:00.000Z')", 10129, "", "", "+0100",
+         "['2026-03-10','2026-03-11')", "complete", 8786.4, 66, 150)),
+    "Unassigned/Activities.csv": _csv(
+        _ACTIVITY_HEADER,
+        ("Sleep", "", "", 1, 1, 10129, 1001, "sleep-night-1", "Europe/Paris", "", "auto", "complete", "sleep", "",
+         "", "", "['2026-10-01T21:10:00.500Z','2026-10-02T05:25:44.774Z')"),
+        ("Running", "", "", 1, 2, 10129, 1001, "workout-run-1", "", "+0200", "user", "complete", "running", "",
+         "true", "", "['2026-10-02T16:00:00.900Z','2026-10-02T16:45:30.000Z')"),
+        ("Sleep", "", "", 1, 3, 10129, 900, "sleep-old-1", "Europe/Paris", "", "auto", "complete", "sleep", "",
+         "", "", "['2026-03-09T22:00:00.000Z','2026-03-10T05:45:00.000Z')"),
+        ("Cycling", "", "", 1, 4, 10129, 900, "workout-old-1", "Europe/Paris", "", "user", "complete", "cycling",
+         "", "false", "", "['2026-03-10T17:00:00.000Z','2026-03-10T17:40:00.000Z')"),
+        ("Sleep", "", "", 1, 5, 10129, 1002, "sleep-gone", "Europe/Paris", "", "auto", "complete", "sleep", "",
+         "", "", "['2026-10-02T21:30:00.250Z','2026-10-03T05:40:00.000Z')")),
+    "Unassigned/Sleep Scores.csv": _csv(
+        _SLEEP_SCORE_HEADER,
+        ("sleep-night-1", 98, "false", 27415794, 420000, 352230, 600000, 208595, 27944229, 27395716, 12, 30272735,
+         14905851, 6630370, 5879573, 3, 1403507, 0, 300000, 0.9169533848, 12312, 16.11328125, 90, 20,
+         "['2026-10-01T21:00:00.000Z','2026-10-02T05:15:00.000Z')"),
+        ("sleep-old-1", 85, "false", 25200000, 600000, 1200000, 900000, 0, 28800000, 27600000, 8, 27900000,
+         13200000, 6600000, 5400000, 4, 2700000, 0, 0, 0.9, 0, 14.2, 81, 10, "")),
+    "Unassigned/Recovery Scores.csv": _csv(
+        ("activity_id", "recovery_score", "resting_heart_rate", "hrv_rmssd", "prob_covid", "hr_baseline",
+         "skin_temp_celsius", "spo2", "recovery_rate"),
+        ("sleep-night-1", 44, 64, 0.031813562, 0.1, 60, 33.7, 95.6875, ""),
+        ("sleep-old-1", 61, 50, 0.048, 0.1, 50, 34.5, 97.5, "")),
+    "Unassigned/Cardio Scores.csv": _csv(
+        ("activity_id", "user_id", "activity_version", "created_at", "updated_at", "percent_recorded",
+         "scaled_intensity_score", "kilojoules", "max_heart_rate", "average_heart_rate", "zone_durations",
+         "total_steps"),
+        ("workout-run-1", 10129, 1, "", "", 1, 8.2463, 1569.34, 146, 123,
+         json.dumps({"zone0_to50_duration": 300000, "zone50_to60_duration": 600000}), 5200),
+        ("workout-old-1", 10129, 1, "", "", 1, 10.1, 1882.8, 160, 135,
+         json.dumps({"zone90_to100_duration": 120000, "zone80_to90_duration": 360000,
+                     "zone70_to80_duration": 720000, "zone60_to70_duration": 960000,
+                     "zone50_to60_duration": 240000, "zone0_to50_duration": 0}), "")),
+    "Unassigned/Gps Scores.csv": _csv(
+        ("activity_id", "distance_meters", "altitude_gain_meters", "altitude_change_meters"),
+        ("workout-old-1", 15000.5, 120.0, -2.0)),
+    "Unassigned/Msk Scores.csv": _csv(("activity_id", "cardio_strain_contribution_percent"),
+                                      ("workout-run-1", 0.9)),
+    # Stamped when the next cycle was scored: 2026-03-11's is cycle 900's.
+    "Health/Steps.csv": _csv(("step_count", "created_at"), (7000, "2026-03-11T05:00:00.000Z"),
+                             (9999, "2026-10-03T05:00:00.000Z")),
+    "Health/Total Day Stress.csv": _csv(
+        ("user_id", "cycle_id", "millis_in_high_zone", "millis_in_medium_zone", "millis_in_low_zone"),
+        (10129, 1001, 600000, 1200000, 3000000), (10129, 900, 0, 60000, 120000)),
+    "Health/Sleep Stress.csv": _csv(
+        ("user_id", "cycle_id", "millis_in_high_zone", "millis_in_medium_zone", "millis_in_low_zone"),
+        (10129, 1001, 0, 300000, 27000000)),
+    "Unassigned/Optimal Strain Recommendation.csv": _csv(
+        ("user_id", "cycle_id", "lower_optimal_strain", "optimal_strain", "upper_optimal_strain", "created_at",
+         "updated_at"),
+        (10129, 1001, 10, 12, 14, "", "")),
+    "Health/sleep_events.csv": _csv(
+        ("during", "type"),
+        ("['2026-10-01T21:15:00.000Z','2026-10-01T22:00:00.000Z')", "LIGHT"),
+        ("['2026-10-01T21:40:00.000Z','2026-10-01T21:41:00.000Z')", "DISTURBANCES"),
+        ("['2026-10-01T22:00:00.000Z','2026-10-01T23:00:00.000Z')", "SWS"),
+        ("['2026-10-01T23:00:00.000Z','2026-10-01T23:05:00.000Z')", "WAKE"),
+        ("['2026-10-01T23:00:00.000Z','2026-10-01T23:02:00.000Z')", "LATENCY"),
+        ("['2026-10-01T23:05:00.000Z','2026-10-01T23:50:00.000Z')", "REM")),
+    # Split in parts, with a sample repeated across them, as WHOOP does.
+    "Health/metrics.csv": _csv(_METRICS_HEADER, *_METRICS[:2]),
+    "Health/metrics(1).csv": _csv(_METRICS_HEADER, *_METRICS),
+    "Unassigned/Vo 2 Max.csv": _csv(
+        ("created_at", "updated_at", "score", "score_timestamp", "cardio_fitness_level", "cardio_fitness_percentile",
+         "cardio_fitness_percentile_ranges", "weight_change_percentage", "last_gps_activity_date", "cycle_id",
+         "weight_at_estimate", "age_at_estimate", "gender_at_estimate", "passive_vo2max_prediction",
+         "active_vo2max_prediction", "last_manual_entry_date", "last_manual_entry_score", "score_date"),
+        ("", "2026-10-12T03:00:00.000Z", 52, "", "EXCELLENT", 88.5, "[15,42]", 0, "", 1001, 70, 30, "x", 51.2,
+         54.9, "", "", "2026-10-12"),
+        ("", "2026-10-12T09:00:00.000Z", 53, "", "EXCELLENT", 88.7, "[15,42]", 0, "", 1001, 70, 30, "x", 51.3,
+         55.1, "", "", "2026-10-12")),
+    "Unassigned/Healthspan.csv": _csv(("whoop_age", "pace_of_aging", "date", "calibrating"),
+                                      (31.5, 0.5, "2026-10-11", "false")),
+    "Health/Weight.csv": _csv(
+        ("weight_kg", "source", "reporter", "source_provider", "lean_body_mass_kg", "bone_body_mass_kg",
+         "muscle_body_mass_kg", "fat_body_mass_kg", "segmental_arms_fat_mass_kg", "segmental_arms_muscle_mass_kg",
+         "segmental_torso_fat_mass_kg", "segmental_torso_muscle_mass_kg", "segmental_legs_fat_mass_kg",
+         "segmental_legs_muscle_mass_kg", "created_at"),
+        (70.5, "USER", "", "", "", "", "", "", "", "", "", "", "", "", "2026-09-01T06:00:00.000Z"),
+        (68.3, "EXTERNAL", "WITHINGS", "WITHINGS_INTEGRATION", 59.3, 2.96, 56.33, 9.0, "", "", "", "", "", "",
+         "2019-04-24T07:01:43.000Z")),
+    "Survey data/journal_answers.csv": _csv(
+        ("question_text", "answered_yes", "magnitude_input_value", "time_input_value", "journal_entry_date",
+         "user_id", "notes", "created_at", "cycle_id"),
+        ("Have any alcoholic drinks?", "true", 2, "2026-10-01T19:30:00.000Z", "", 10129, WHOOP_NOTE, "", 1001),
+        ("Have any alcoholic drinks?", "false", "", "", "", 10129, "", "", 900),
+        ("Feeling overwhelmed?", "true", "", "", "", 10129, "", "", 777)),  # no such cycle
+    "Unassigned/Journal Custom Behaviors.csv": _csv(
+        ("id", "user_id", "title", "logging_question", "is_tracked"),
+        (5, 10129, "Reading", "Read in bed before sleeping?", "true")),
+    "Unassigned/Journal Custom Behavior Cycle Answers.csv": _csv(
+        ("custom_behavior_id", "answered_yes", "magnitude_input_value", "magnitude_input_label", "time_input_value",
+         "time_input_label", "cycle_id", "journal_entry_date"),
+        (5, "false", "", "", "", "", 1001, "")),
+    "Health/Weightlifting Workout.csv": _csv(
+        ("workout_groups", "during", "name", "scaled_msk_strain_score"),
+        (json.dumps([{"workout_exercises": [{"exercise_name": "Seated Row", "sets": [
+            {"number_of_reps": 10, "weight_kg": 40.0, "time_in_seconds": 0,
+             "during": "['2026-10-02T16:10:00.000Z','2026-10-02T16:10:00.001Z')"},
+            {"number_of_reps": 8, "weight_kg": 45.0, "time_in_seconds": 0,
+             "during": "['2026-10-02T16:10:00.000Z','2026-10-02T16:10:00.001Z')"}]}]}]),
+         "['2026-10-02T16:00:00.900Z','2026-10-02T16:45:30.000Z')", "Back", 10.5)),
+    "Unassigned/One Rep Max Estimate.csv": _csv(("exercise_name", "score_date", "one_rm_kg"),
+                                                ("Seated Row", "2026-10-02", 62.5)),
+    # Outside Tributary's scope: never opened.
+    "Contact Info/Contact Information.csv": _csv(("email",), (WHOOP_EMAIL,)),
+    "Unassigned/Messages.csv": _csv(("chat_session_id", "messages"), (1, WHOOP_PRIVACY_MESSAGE)),
+    "Unassigned/Behavior Responses.csv": _csv(("user_id", "behavior", "answered_yes", "local_date"),
+                                              (10129, "alcohol", "true", "2026-10-01")),
+}
+
+
+def write_whoop_privacy(path, files=None):
+    """The privacy export's zip at `path`."""
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, content in (WHOOP_PRIVACY if files is None else files).items():
+            archive.writestr(name, content)
+    return Path(path)
+
 # ────────────────────────────────────────────────
 # Sleep as Android (its backup export, built by hand)
 # ────────────────────────────────────────────────

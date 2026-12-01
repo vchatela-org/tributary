@@ -10,15 +10,39 @@
 > the [Apache License 2.0](../../LICENSES/Apache-2.0.txt), and say so in their
 > header; see [NOTICE](../../NOTICE).
 
-WHOOP is a strap that scores sleep, recovery and strain. Tributary reads it two
-ways, both filling the same `source=whoop` series:
+WHOOP is a strap that scores sleep, recovery and strain. Tributary reads it
+three ways, all filling the same `source=whoop` series:
 
 - **the WHOOP developer API** (v2), daily: sleeps, recoveries, physiological
   cycles and workouts. You connect it once, in the browser, on the source's
   page (OAuth);
 - **the app's data export**, uploaded in the UI: the **journal**, which the API
   doesn't have, the sleep need and debt, the workouts' heart-rate zones in
-  percent and GPS flag, and any history from before the API was read.
+  percent and GPS flag, and any history from before the API was read;
+- **the privacy export**, uploaded in the UI too: what WHOOP sends back to a
+  request for a copy of one's personal data. Everything the app's export has,
+  plus what neither it nor the API gives: the **heart rate minute by minute**,
+  the **hypnogram**, stress, VO₂ max, Healthspan (WHOOP Age), the strain
+  target, Strength Trainer's sets.
+
+## Which one?
+
+| | The API | The app's export | The privacy export |
+|---|---|---|---|
+| **How** | *Connect Whoop* on its page | WHOOP app: *More → App Settings → Data Export*; WHOOP emails a link to a zip | Ask WHOOP for a copy of your personal data (a GDPR access request; WHOOP's privacy policy says where); it sends a zip |
+| **Wait** | none: daily, on its own | within a day; the link expires after 7 days | up to 30 days; the data stops at the day of the request |
+| **Sleeps, recoveries, cycles, workouts** | ✓ (from when you connect, back to your first day) | ✓ (rounded to the minute) | ✓ (to the millisecond, with WHOOP's ids) |
+| **Journal** | – | ✓ | ✓, with the amounts and times given |
+| **Sleep need and debt** | its parts | the need, the debt carried in | both, plus the debt left after the sleep and the time to fall asleep |
+| **Heart rate, skin temperature** | – | – | ✓ one sample a minute |
+| **Hypnogram, stress, VO₂ max, Healthspan, strain target, Strength Trainer** | – | – | ✓ |
+
+**Connect the API** for the daily data, **import the app's export** whenever
+you want the latest journal (monthly is plenty), and **import the privacy
+export once**, for the history only it has (again later if you want: an import
+rewrites the same points). Both exports go in the same upload box: Tributary
+tells them apart by the files inside. Each lands on the API's points without
+overwriting an API value, so the three combine.
 
 Tributary names WHOOP only to say where the data comes from: it is not made,
 endorsed or supported by WHOOP.
@@ -118,7 +142,21 @@ the full contract is in [the schema](../schema.md).
 | `SleepStats..sleep_session` | sleep (night or nap), with the recovery scored from it | the sleep's **end** | `kind` (`night`, `nap`) | `start`, `in_bed_s`, `awake_s`, `light_s`, `deep_s` (slow wave), `rem_s`, `asleep_s` (light + deep + REM), `no_data_s`, `cycles`, `awakenings`, `score` (sleep performance %), `respiration_rate`, `efficiency_pct`, `consistency_pct`, `need_baseline_s`, `need_debt_s`, `need_strain_s`, `need_nap_s`, `tz_offset_min`, `bedtime_min`, `wake_min`; the recovery's `recovery_score`, `resting_hr`, `hrv_rmssd_ms`, `avg_spo2_pct`, `skin_temp_c`, `calibrating`; from the export, `sleep_need_s`, `sleep_debt_s` |
 | `BodyStats..daily_activity` | physiological cycle (sleep onset to the next) | its start | none | `strain`, `energy_kcal` (WHOOP's kJ / 4.184), `avg_hr`, `max_hr`, `steps`, `duration_s` (absent while open) |
 | `BodyStats..exercise` (shared with MyFitnessPal) | workout | its start | `category` (`run`, `bike`, `strength`... as MyFitnessPal's), `sport` (WHOOP's own sport name) | `activity` (WHOOP's sport name), `duration_s`, `energy_kcal`, `strain`, `avg_hr`, `max_hr`, `distance_m`, `altitude_gain_m`, `altitude_change_m`, `percent_recorded`, `zone0_s` ... `zone5_s`; from the export, `zone1_pct` ... `zone5_pct`, `gps_enabled` |
-| `SleepStats..journal` (export only) | journal answer | 12:00 local on the day it is about (the day before the morning it was given) | `question` (WHOOP's wording) | `answered_yes` (0/1), `count` (1), and that cycle's `recovery_score`, `hrv_rmssd_ms`, `asleep_s`, `strain` |
+| `SleepStats..journal` (exports only) | journal answer | 12:00 local on the day it is about (the day before the morning it was given) | `question` (WHOOP's wording) | `answered_yes` (0/1), `count` (1), and that cycle's `recovery_score`, `hrv_rmssd_ms`, `asleep_s`, `strain`; from the privacy export, `magnitude` (the amount given) and `time_min` (the time given, local minutes after midnight) |
+| `SleepStats..sleep_stage` (privacy export only) | hypnogram segment | its start | none | `level` (0 deep, 1 light, 2 rem, 3 awake), `stage`, `duration_s` |
+| `BodyStats..heart_rate` (privacy export only) | sample (one a minute) | its second | none | `hr_bpm`, `skin_temp_c` |
+| `BodyStats..stress` (privacy export only) | cycle and scope | the cycle's start | `scope` (`day`, `sleep`, `non_activity`) | `high_s`, `medium_s`, `low_s` |
+| `BodyStats..vo2_max` (privacy export only) | weekly estimate | 12:00 local on its day | none | `vo2_max`, `vo2_max_passive`, `vo2_max_active`, `percentile` |
+| `BodyStats..healthspan` (privacy export only) | weekly score | 12:00 local on its day | none | `whoop_age`, `pace_of_aging`, `calibrating` |
+| `BodyStats..body_composition` (privacy export only) | weigh-in typed into WHOOP | its time | `scale` = `manual` | `weight_kg`, and `body_fat_pct`, `fat_free_weight_kg`, `lean_body_mass_kg` (muscle), `bone_pct` (bone mass, kg) when given |
+| `BodyStats..strength_set` (privacy export only) | Strength Trainer set | its time | `exercise` (WHOOP's name), `set` (its number in the exercise) | `reps`, `weight_kg`, `duration_s` |
+| `BodyStats..strength_estimate` (privacy export only) | one-rep max estimate | 12:00 local on its day | `exercise` | `one_rm_kg` |
+
+From the privacy export, the API's own measurements also gain: on a sleep,
+`latency_s`, `debt_after_s`, `optimal_start` and `optimal_end` (the "optimal
+sleep times" WHOOP gave for it); on a cycle, `strain_target`,
+`strain_target_low` and `strain_target_high`; on a workout, `steps` and
+`cardio_strain_pct` (a strength workout's share of strain from the heart).
 
 - **Scores.** A record WHOOP has scored carries its score. One still
   awaiting its score (`PENDING_SCORE`) is not written yet: the next run reads
@@ -159,7 +197,7 @@ the full contract is in [the schema](../schema.md).
 - Nothing is ever dropped from the API's series: a record deleted in WHOOP
   stays in InfluxDB.
 
-## The export
+## The app's export
 
 In the WHOOP app, *More → App Settings → Data Export*: WHOOP emails a link to a
 zip within a day (it expires after 7 days). Upload the zip on Whoop's page
@@ -191,6 +229,60 @@ one re-saved by a spreadsheet (other separators, other date formats) is refused.
 - The check's message counts what was matched: *sleeps: 412 on the API's
   points, 0 from before the API's first record...*, and what was left out.
   On your first real export, read those counts before importing.
+
+## The privacy export
+
+WHOOP answers a request for a copy of one's personal data with a zip of a few
+hundred CSV files in folders (`Health/`, `Unassigned/`, `Survey data/`...), the
+long ones split in parts (`Health/metrics(12).csv`). Upload the zip as WHOOP
+sent it (a lone file of it is refused: its files are read together), up to
+`TRIBUTARY_MAX_UPLOAD_MB` (200 MB by default; a two-year zip is about 80 MB).
+Check it, read the counts, import.
+
+- **Only these files are opened**, by their name: `cycles.csv`,
+  `Activities.csv`, `Sleep Scores.csv`, `Recovery Scores.csv`,
+  `Cardio Scores.csv`, `Gps Scores.csv`, `Msk Scores.csv`, `Steps.csv`, the
+  three stress files, `Optimal Strain Recommendation.csv`,
+  `sleep_events.csv`, `metrics.csv` (all its parts), `Vo 2 Max.csv`,
+  `Healthspan.csv`, `Weight.csv`, `journal_answers.csv`, the custom questions
+  and their answers (`Journal Custom Behaviors.csv`,
+  `Journal Custom Behavior Cycle Answers.csv`), `Weightlifting Workout.csv`
+  and `One Rep Max Estimate.csv`. The rest (the account, payments and orders,
+  support cases, messages with the coach, locations and GPS routes, the
+  coach's recommendations) is outside Tributary's scope and never read. Of
+  what is read, the journal's notes are never written, nor WHOOP's ids.
+- **Merged by id.** Its sleeps, cycles and workouts carry the API's own ids:
+  a record the API wrote gets only what the API lacks, on the API's point
+  (same rule as the app's export: an API value is never overwritten). A
+  record older than the API's first is written whole; a newer one the API
+  never had (deleted in the app, never scored) is left out. Without the API,
+  everything is written whole. Written whole, a record carries the same
+  fields the API would write (checked on a real account: every workout,
+  cycle and sleep equal to the API's, but for the offsets below).
+- **The time zone.** A sleep written whole takes its offset from the zone the
+  export names (`Europe/Paris`), at its start. WHOOP's API was seen giving
+  `+02:00` all winter for such nights: the export's is the right one.
+- **The hypnogram** is `sleep_events.csv`, flattened like Sleep as Android's
+  (awake over REM over deep over light); its brief *disturbances* count as
+  awake, as WHOOP counts them (the segments then add up to WHOOP's own light,
+  deep, REM and awake totals).
+- **The heart rate**: `metrics.csv` holds a sample a minute (and the
+  accelerometer, not read), several days repeated across parts (written
+  once). Its raw skin temperature changed scale in May 2025, from tenths to
+  hundredths of a degree, and WHOOP's own `parsed_skin_temp` column misreads
+  the later ones: Tributary tells them apart by size.
+- **Left out, as derivable**: the per-cycle time in heart-rate zones and in
+  strength training (the sums of the cycle's workouts), the 30-day baselines
+  and alert thresholds (from the series written), and the journal's second
+  copy keyed by behaviour (`Behavior Responses.csv`, the same answers).
+- **Weigh-ins** another app sent WHOOP (Withings, Health Connect) are that
+  app's to write, under its own source: only the ones typed into WHOOP are
+  written, tagged `scale=manual`.
+- **The journal** is rebuilt over the days the export covers, as from the
+  app's export; the custom questions are included (left out, their answers
+  would be dropped by that rebuild).
+- The export is a snapshot of the request's day: import the app's export
+  afterwards for a newer journal (its days after the snapshot are kept).
 
 ## Coming from Whoops
 
@@ -225,7 +317,9 @@ counts agree.
     60-second match tolerates the difference either way);
   - that WHOOP accepts the 16-character `state` (Whoops sends one this long,
     and it works).
-- No heart-rate or step time series, no VO₂ max, no stress: the API has none.
+- No heart-rate or step time series, no VO₂ max, no stress through the API:
+  the privacy export has them (but steps per cycle only), as of the day it
+  was requested.
 - Webhooks are not used: a daily run is enough, and they would need a public
   route.
 - An export taken after a sleep or a workout was edited in the app, but

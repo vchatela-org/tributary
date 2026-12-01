@@ -3,7 +3,8 @@
 """WHOOP (a strap): sleeps with their recovery, physiological cycles and
 workouts from the WHOOP developer API v2 (OAuth: connected once on the
 source's page), and the journal -- plus what the API lacks -- from the app's
-data export, uploaded in the UI. Into SleepStats and BodyStats.
+data export and from WHOOP's privacy export, uploaded in the UI. Into
+SleepStats and BodyStats.
 
 Built on kryoseu's Whoops (https://github.com/kryoseu/whoops, Apache-2.0),
 which this replaces for Tributary's users: its field mapping (the models'
@@ -73,16 +74,38 @@ Export (whoop_export.py: the zip, or one of its CSV files):
     history, so an import replaces this source's journal over the days it
     covers (FileImport.spans); nothing else is ever dropped.
 
+Privacy export (whoop_privacy.py: the zip WHOOP sends back to a request for a
+copy of one's personal data, told from the app's by its files; only the files
+in Tributary's scope are opened):
+  - sleeps, cycles and workouts carry the API's own ids: matched by id (by
+    start within 60 s otherwise), they add only what the API lacks; older
+    than the API's first record, they are written whole, through the API's
+    own mapping (privacy_sleep and the rest put them in the API's shape);
+    newer unmatched ones are left out, as above.
+  - added on the API's points: latency_s, debt_after_s, optimal_start,
+    optimal_end, sleep_need_s, sleep_debt_s on a sleep; strain_target(_low,
+    _high) on a cycle; steps, cardio_strain_pct, gps_enabled on a workout.
+  - its own: heart_rate (a sample a minute, skin temperature), sleep_stage
+    (the hypnogram, disturbances counted awake), stress (per cycle and
+    scope), vo2_max, healthspan, body_composition (the weigh-ins typed into
+    WHOOP; another app's are that app's to write), strength_set and
+    strength_estimate (Strength Trainer).
+  - the journal, as from the app's export (rebuilt over its days), with the
+    custom questions' answers, the amount (`magnitude`) and time (`time_min`)
+    given with an answer.
+
 Tokens are app/oauth.py's: encrypted at rest, refreshed a minute before they
 expire or once after a 401, never logged, returned or shown.
 """
 import bisect
 import math
+import zipfile
+from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import SecretStr
 from pydantic_settings import SettingsConfigDict
@@ -90,10 +113,12 @@ from pydantic_settings import SettingsConfigDict
 from app import oauth, secretbox
 from app.__version__ import __version__
 from app.config import settings as app_settings
-from app.connectors import whoop_api, whoop_export
-from app.connectors.base import Connector, ConnectorError, ConnectorSettings, FileImport, Span, SyncResult
+from app.connectors import sleep_as_android, whoop_api, whoop_export, whoop_privacy
+from app.connectors.base import (Connector, ConnectorError, ConnectorSettings, DataOption, FileImport, Span,
+                                 SyncResult)
 from app.points import Measurement, Point, epoch_seconds
-from app.schema import DAILY_ACTIVITY, EXERCISE, SLEEP_SESSION
+from app.schema import (BODY_COMPOSITION, DAILY_ACTIVITY, EXERCISE, HEALTHSPAN, HEART_RATE, SLEEP_SESSION,
+                        SLEEP_STAGE, STRENGTH_ESTIMATE, STRENGTH_SET, STRESS, VO2_MAX)
 
 PREFIX = "TRIBUTARY_WHOOP_"
 SOURCE = "whoop"
@@ -119,7 +144,11 @@ CALLBACK_PATH = "/connectors/whoop/callback"
 JOURNAL = Measurement(
     database="SleepStats", name="journal", tags=("question",),
     fields={"answered_yes": int, "count": int, "recovery_score": float, "hrv_rmssd_ms": float,
-            "asleep_s": int, "strain": float},
+            "asleep_s": int, "strain": float,
+            # From the privacy export only: the amount the member gave with the
+            # answer (drinks, hours outdoors...), and the time they gave
+            # (local minutes after midnight).
+            "magnitude": float, "time_min": int},
 )
 
 # WHOOP's sport name -> MyFitnessPal's category words, first match wins (the
@@ -662,7 +691,10 @@ def export_points(tables: Dict[str, List[Dict]], pins: Dict[str, Dict[str, list]
     cycles_by_start = {row["cycle_start"]: row for row in tables.get("cycles", [])}
     journal: List[Point] = []
     days: List[date] = []
-    for row in tables.get("journal", []):
+    custom = {row["id"]: row.get("question") or row.get("title") for row in tables.get("custom_questions", [])}
+    answers = tables.get("journal", []) + [{**row, "question": custom.get(row["behavior_id"])}
+                                           for row in tables.get("custom_answers", [])]
+    for row in answers:
         question = " ".join(str(row.get("question") or "").split())
         if not question:
             continue
@@ -694,26 +726,474 @@ def export_points(tables: Dict[str, List[Dict]], pins: Dict[str, Dict[str, list]
 
 
 # ────────────────────────────────────────────────
+# The privacy export, merged onto the API's points
+# ────────────────────────────────────────────────
+
+# What the privacy export adds to a point the API wrote (an API field is never
+# overwritten by an export value).
+SLEEP_PRIVACY_ONLY = SLEEP_EXPORT_ONLY + ("latency_s", "debt_after_s", "optimal_start", "optimal_end")
+CYCLE_PRIVACY_ONLY = ("strain_target", "strain_target_low", "strain_target_high")
+WORKOUT_PRIVACY_ONLY = ("gps_enabled", "steps", "cardio_strain_pct")
+# sleep_events.csv's events, as Sleep as Android's hypnogram words them.
+# DISTURBANCES (brief arousals, inside LIGHT) count as awake: WHOOP's own
+# light and awake totals are LIGHT less them and WAKE plus them. LATENCY
+# (inside the first WAKE) and NO_DATA are left out.
+STAGES = {"SWS": "deep", "LIGHT": "light", "REM": "rem", "WAKE": "awake", "DISTURBANCES": "awake"}
+# Events further apart than this are two sleeps (a nap, the next night).
+NIGHT_GAP = timedelta(hours=1)
+# Cardio Scores' zones (shares of the max heart rate) -> the API's zone names.
+PRIVACY_ZONES = (("zone0_to50_duration", "zone_zero_milli"), ("zone50_to60_duration", "zone_one_milli"),
+                 ("zone60_to70_duration", "zone_two_milli"), ("zone70_to80_duration", "zone_three_milli"),
+                 ("zone80_to90_duration", "zone_four_milli"), ("zone90_to100_duration", "zone_five_milli"))
+# A daily value (VO2 max, Healthspan, a one-rep max) lands at noon local.
+DAY_HOUR = time(12)
+
+
+def _iso(moment: Optional[datetime]) -> Optional[str]:
+    return None if moment is None else moment.isoformat().replace("+00:00", "Z")
+
+
+def _offset_text(minutes: Optional[int]) -> Optional[str]:
+    if minutes is None:
+        return None
+    sign, minutes = ("-" if minutes < 0 else "+"), abs(minutes)
+    return f"{sign}{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _activity_offset(row: Dict) -> Optional[int]:
+    """An activity's UTC offset at its start, in minutes: its own, or its
+    zone's (the privacy export gives one or the other)."""
+    if row.get("offset") is not None:
+        return row["offset"]
+    try:
+        zone = ZoneInfo(str(row.get("zone") or ""))
+    except (ValueError, ZoneInfoNotFoundError):
+        return None
+    return int(row["during"][0].astimezone(zone).utcoffset().total_seconds() // 60)
+
+
+def _times(row: Dict, offset: Optional[int]) -> Dict[str, Any]:
+    start, end = row["during"]
+    return {"start": _iso(start), "end": _iso(end), "timezone_offset": _offset_text(offset)}
+
+
+def privacy_sleep(activity: Dict, score: Optional[Dict]) -> Dict[str, Any]:
+    """A sleep of the privacy export, in the API's shape (sleep_fields reads
+    it): times, stages and need in milliseconds."""
+    record = {**_times(activity, _activity_offset(activity)), "score_state": "UNSCORABLE"}
+    if score and activity.get("state") == "complete":
+        efficiency = score.get("efficiency")
+        record.update(score_state="SCORED", score={
+            "stage_summary": {"total_in_bed_time_milli": score.get("in_bed_ms"),
+                              "total_awake_time_milli": score.get("awake_ms"),
+                              "total_no_data_time_milli": score.get("no_data_ms"),
+                              "total_light_sleep_time_milli": score.get("light_ms"),
+                              "total_slow_wave_sleep_time_milli": score.get("deep_ms"),
+                              "total_rem_sleep_time_milli": score.get("rem_ms"),
+                              "sleep_cycle_count": score.get("cycles"),
+                              "disturbance_count": score.get("disturbances")},
+            "sleep_needed": {"baseline_milli": score.get("need_baseline_ms"),
+                             "need_from_sleep_debt_milli": score.get("debt_pre_ms"),
+                             "need_from_recent_strain_milli": score.get("need_strain_ms"),
+                             # A credit there, a negative need in the API.
+                             "need_from_recent_nap_milli": None if score.get("need_nap_ms") is None
+                             else -score["need_nap_ms"]},
+            "respiratory_rate": score.get("respiratory_rate"),
+            "sleep_performance_percentage": score.get("score"),
+            "sleep_consistency_percentage": score.get("consistency"),
+            "sleep_efficiency_percentage": None if efficiency is None else round(efficiency * 100, 10),
+        })
+    return record
+
+
+def privacy_sleep_extra(score: Optional[Dict]) -> Dict[str, Any]:
+    """What only the privacy export knows of a sleep: the need and the debt
+    carried into it (the app export's two columns), the debt left after it,
+    the time it took to fall asleep, WHOOP's optimal sleep times for it."""
+    fields: Dict[str, Any] = {}
+    if not score:
+        return fields
+    for name, attr in (("sleep_need_s", "need_ms"), ("sleep_debt_s", "debt_pre_ms"),
+                       ("debt_after_s", "debt_post_ms"), ("latency_s", "latency_ms")):
+        _put(fields, name, _seconds(score.get(attr)), int)
+    optimal = score.get("optimal")
+    if optimal and optimal[1] is not None:
+        fields["optimal_start"], fields["optimal_end"] = epoch(optimal[0]), epoch(optimal[1])
+    return fields
+
+
+def privacy_recovery(row: Optional[Dict]) -> Dict[str, Any]:
+    """A recovery of the privacy export, in the API's shape (HRV from seconds
+    to milliseconds); calibration is not in it."""
+    if not row:
+        return {}
+    hrv = row.get("hrv_rmssd_s")
+    return {"score_state": "SCORED", "score": {
+        "recovery_score": row.get("recovery_score"), "resting_heart_rate": row.get("resting_hr"),
+        "hrv_rmssd_milli": None if hrv is None else round(hrv * 1000, 10),
+        "spo2_percentage": row.get("spo2"), "skin_temp_celsius": row.get("skin_temp_c")}}
+
+
+def privacy_cycle(row: Dict, steps: Optional[int]) -> Dict[str, Any]:
+    """A cycle of the privacy export, in the API's shape (cycle_fields reads
+    it)."""
+    record = {**_times(row, row.get("offset")), "step_count": steps, "score_state": "PENDING_SCORE"}
+    if row.get("state") == "complete":
+        record.update(score_state="SCORED", score={
+            "strain": row.get("strain"), "kilojoule": row.get("kilojoules"),
+            "average_heart_rate": row.get("avg_hr"), "max_heart_rate": row.get("max_hr")})
+    return record
+
+
+def privacy_workout(activity: Dict, cardio: Optional[Dict], gps: Optional[Dict]) -> Dict[str, Any]:
+    """A workout of the privacy export, in the API's shape (workout_fields
+    reads it)."""
+    record = {**_times(activity, _activity_offset(activity)), "sport_name": activity["type"],
+              "score_state": "UNSCORABLE"}
+    if cardio and activity.get("state") == "complete":
+        zones = cardio.get("zones") if isinstance(cardio.get("zones"), dict) else {}
+        gps = gps or {}
+        record.update(score_state="SCORED", score={
+            "strain": cardio.get("strain"), "average_heart_rate": cardio.get("avg_hr"),
+            "max_heart_rate": cardio.get("max_hr"), "kilojoule": cardio.get("kilojoules"),
+            "percent_recorded": cardio.get("percent_recorded"), "distance_meter": gps.get("distance_m"),
+            "altitude_gain_meter": gps.get("altitude_gain_m"), "altitude_change_meter": gps.get("altitude_change_m"),
+            "zone_durations": {api: zones.get(name) for name, api in PRIVACY_ZONES}})
+    return record
+
+
+def privacy_workout_extra(activity: Dict, cardio: Optional[Dict], msk: Optional[Dict]) -> Dict[str, Any]:
+    fields: Dict[str, Any] = {}
+    if isinstance(activity.get("gps_enabled"), bool):
+        fields["gps_enabled"] = int(activity["gps_enabled"])
+    _put(fields, "steps", (cardio or {}).get("steps"), int)
+    share = (msk or {}).get("cardio_share")
+    _put(fields, "cardio_strain_pct", None if share is None else round(share * 100, 10))
+    return fields
+
+
+def hypnogram(events: List[Dict]) -> List[Tuple[str, int, int]]:
+    """Exclusive (stage, start ms, end ms) segments of sleep_events.csv, a
+    moment counted once (Sleep as Android's precedence: awake, rem, deep,
+    light), sleep by sleep."""
+    spans = sorted((row["during"][0], row["during"][1], STAGES[row["type"]]) for row in events
+                   if row["type"] in STAGES and row["during"][1] is not None and row["during"][1] > row["during"][0])
+    segments: List[Tuple[str, int, int]] = []
+    night: Dict[str, List[Tuple[int, int]]] = {}
+    bounds: List[int] = []
+
+    def flush() -> None:
+        if night:
+            segments.extend(sleep_as_android.flatten_stages(night, bounds[0], bounds[1]))
+        night.clear()
+
+    for start, end, stage in spans:
+        a, b = round(start.timestamp() * 1000), round(end.timestamp() * 1000)
+        if not night or a > bounds[1] + NIGHT_GAP.total_seconds() * 1000:
+            flush()
+            bounds[:] = [a, b]
+        bounds[1] = max(bounds[1], b)
+        night.setdefault(stage, []).append((a, b))
+    flush()
+    return segments
+
+
+def _at_ms(milli: int) -> datetime:
+    return datetime.fromtimestamp(milli / 1000, timezone.utc)
+
+
+def skin_temp_c(raw: Optional[float]) -> Optional[float]:
+    """metrics.csv's raw skin temperature in °C. WHOOP changed its scale in
+    May 2025, from tenths (352 = 35.2 °C) to hundredths (3561 = 35.61 °C), and
+    its own `parsed_skin_temp` column reads both as tenths: the scale is told
+    by the size. Outside 20-45 °C (the strap off) it is left out."""
+    if raw is None or raw <= 0:
+        return None
+    celsius = raw / 10 if raw < 1000 else raw / 100
+    return round(celsius, 2) if 20 <= celsius <= 45 else None
+
+
+def _noon(day: date, tz: ZoneInfo) -> datetime:
+    return datetime.combine(day, DAY_HOUR, tzinfo=tz)
+
+
+def privacy_points(tables: Dict[str, List], pins: Dict[str, Dict[str, list]], tz: ZoneInfo
+                   ) -> Tuple[List[Point], Optional[Span], List[str], int]:
+    """(points, the days the journal covers, the summary, the journal answers
+    with no cycle) of a privacy export, merged onto the API's points by WHOOP's
+    own ids (or, for an id the API never gave, by start, as the app's export)."""
+    matcher = Matcher(pins)
+    points: List[Point] = []
+    told = {"sleep": [0, 0, 0], "cycle": [0, 0, 0], "workout": [0, 0, 0]}
+
+    def pin_of(resource: str, key: str, start: datetime) -> Optional[list]:
+        pin = (pins.get(resource) or {}).get(key)
+        usable = isinstance(pin, list) and len(pin) >= 3 - (resource == "cycle")  # as Matcher's
+        return pin if usable else matcher.match(resource, start)
+
+    activities = tables.get("activities", [])
+    by_id = {name: {row["id"]: row for row in tables.get(name, [])}
+             for name in ("sleep_scores", "recovery_scores", "cardio_scores", "gps_scores", "msk_scores")}
+
+    # Sleeps and naps, with the recovery scored from each.
+    for activity in activities:
+        if activity["type"] not in ("sleep", "nap"):
+            continue
+        key, (start, end) = activity["id"], activity["during"]
+        score = by_id["sleep_scores"].get(key)
+        nap = bool(score.get("nap")) if score and score.get("nap") is not None else activity["type"] == "nap"
+        extra = privacy_sleep_extra(score)
+        pin = pin_of("sleep", key, start)
+        if pin is not None:
+            told["sleep"][0] += 1
+            if extra:
+                points.append(Point(SLEEP_SESSION, _at(pin[0]), {"kind": "nap" if pin[2] else "night"}, extra))
+        elif not matcher.before_the_api("sleep", start) or end is None:
+            told["sleep"][2] += 1
+        else:
+            told["sleep"][1] += 1
+            fields = {**sleep_fields(privacy_sleep(activity, score)),
+                      **recovery_fields(privacy_recovery(by_id["recovery_scores"].get(key))), **extra}
+            points.append(Point(SLEEP_SESSION, end, {"kind": "nap" if nap else "night"}, fields))
+
+    # Cycles: their steps (stamped when the next cycle was scored, so the
+    # cycle's is the last one ended by then), strain target and stress.
+    cycles = sorted(tables.get("cycles", []), key=lambda row: row["during"][0])
+    ended = sorted((row["during"][1], row["id"]) for row in cycles if row["during"][1] is not None)
+    ends = [end for end, _key in ended]
+    steps: Dict[str, int] = {}
+    for row in tables.get("steps", []):
+        index = bisect.bisect_right(ends, row["at"]) - 1
+        if index >= 0:
+            steps[ended[index][1]] = row["steps"]
+    targets = {row["cycle_id"]: row for row in tables.get("strain_targets", [])}
+    cycle_time: Dict[str, datetime] = {}
+    for row in cycles:
+        key, start = row["id"], row["during"][0]
+        target: Dict[str, Any] = {}
+        for name, attr in (("strain_target", "target"), ("strain_target_low", "low"),
+                           ("strain_target_high", "high")):
+            _put(target, name, (targets.get(key) or {}).get(attr))
+        pin = pin_of("cycle", key, start)
+        if pin is not None:
+            told["cycle"][0] += 1
+            cycle_time[key] = _at(pin[0])
+            if target:
+                points.append(Point(DAILY_ACTIVITY, _at(pin[0]), {}, target))
+        elif not matcher.before_the_api("cycle", start):
+            told["cycle"][2] += 1
+        else:
+            fields = {**cycle_fields(privacy_cycle(row, steps.get(key))), **target}
+            cycle_time[key] = start
+            if fields:
+                told["cycle"][1] += 1
+                points.append(Point(DAILY_ACTIVITY, start, {}, fields))
+    for scope in ("day", "sleep", "non_activity"):
+        for row in tables.get(f"stress_{scope}", []):
+            at = cycle_time.get(row["cycle_id"])
+            fields = {}
+            for name, attr in (("high_s", "high_ms"), ("medium_s", "medium_ms"), ("low_s", "low_ms")):
+                _put(fields, name, _seconds(row.get(attr)), int)
+            if at is not None and fields:
+                points.append(Point(STRESS, at, {"scope": scope}, fields))
+
+    # Workouts.
+    for activity in activities:
+        if activity["type"] in ("sleep", "nap"):
+            continue
+        key, start = activity["id"], activity["during"][0]
+        cardio = by_id["cardio_scores"].get(key)
+        extra = privacy_workout_extra(activity, cardio, by_id["msk_scores"].get(key))
+        pin = pin_of("workout", key, start)
+        sport = sport_name(activity["type"])
+        if pin is not None:
+            told["workout"][0] += 1
+            if extra:
+                points.append(Point(EXERCISE, _at(pin[0]), workout_tags(pin, sport), extra))
+        elif not matcher.before_the_api("workout", start):
+            told["workout"][2] += 1
+        else:
+            told["workout"][1] += 1
+            record = privacy_workout(activity, cardio, by_id["gps_scores"].get(key))
+            points.append(Point(EXERCISE, start, {"category": category(activity["type"]), "sport": sport},
+                                {**workout_fields(record), **extra}))
+
+    # What the API never has: the heart rate, the hypnogram, VO2 max,
+    # Healthspan, weigh-ins, Strength Trainer.
+    # One a second at most already: kept out of collapse(), which would copy
+    # half a million points.
+    samples: Dict[int, Tuple[int, Optional[float]]] = {}
+    for at, rate, raw in tables.get("metrics", []):
+        if rate > 0:
+            samples[at] = (rate, raw)
+    heart_rate: List[Point] = []
+    for at in sorted(samples):
+        rate, raw = samples[at]
+        fields = {"hr_bpm": float(rate)}
+        _put(fields, "skin_temp_c", skin_temp_c(raw))
+        heart_rate.append(Point(HEART_RATE, _at(at), {}, fields))
+    del samples
+
+    for stage, start, end in hypnogram(tables.get("sleep_events", [])):
+        points.append(Point(SLEEP_STAGE, _at_ms(start), {}, {"level": sleep_as_android.LEVELS[stage], "stage": stage,
+                                                              "duration_s": round((end - start) / 1000)}))
+
+    for row in sorted(tables.get("vo2_max", []), key=lambda r: r.get("updated") or _at(0)):
+        fields = {}
+        for name, attr in (("vo2_max", "score"), ("vo2_max_passive", "passive"), ("vo2_max_active", "active"),
+                           ("percentile", "percentile")):
+            _put(fields, name, row.get(attr))
+        points.append(Point(VO2_MAX, _noon(row["day"], tz), {}, fields))
+    for row in tables.get("healthspan", []):
+        fields = {}
+        _put(fields, "whoop_age", row.get("whoop_age"))
+        _put(fields, "pace_of_aging", row.get("pace_of_aging"))
+        if isinstance(row.get("calibrating"), bool):
+            fields["calibrating"] = int(row["calibrating"])
+        if fields:
+            points.append(Point(HEALTHSPAN, _noon(row["day"], tz), {}, fields))
+    relayed = 0
+    for row in tables.get("weight", []):
+        weight = row["weight_kg"]
+        if row.get("kind") != "USER":
+            # Sent to WHOOP by another app (Withings, Health Connect): that
+            # app's to write, under its own source, not a second copy here.
+            relayed += 1
+            continue
+        if weight <= 0:
+            continue
+        fields = {"weight_kg": weight}
+        _put(fields, "fat_free_weight_kg", row.get("lean_kg"))
+        _put(fields, "lean_body_mass_kg", row.get("muscle_kg"))
+        _put(fields, "bone_pct", row.get("bone_kg"))
+        fat = row.get("fat_kg")
+        _put(fields, "body_fat_pct", None if fat is None else round(fat / weight * 100, 3))
+        points.append(Point(BODY_COMPOSITION, row["at"], {"scale": "manual"}, fields))
+    for row in tables.get("lifting", []):
+        done: Dict[str, int] = {}
+        for group in row["groups"] if isinstance(row["groups"], list) else []:
+            for exercise in (group or {}).get("workout_exercises") or []:
+                name = " ".join(str((exercise or {}).get("exercise_name") or "").split())[:64]
+                for one in (exercise or {}).get("sets") or []:
+                    try:
+                        at = whoop_privacy.parse_range(str(one.get("during") or ""))[0]
+                    except ValueError:
+                        continue
+                    if not name:
+                        continue
+                    done[name] = done.get(name, 0) + 1
+                    fields = {}
+                    _put(fields, "reps", one.get("number_of_reps"), int)
+                    _put(fields, "weight_kg", one.get("weight_kg"))
+                    _put(fields, "duration_s", one.get("time_in_seconds"), int)
+                    points.append(Point(STRENGTH_SET, at, {"exercise": name, "set": str(done[name])}, fields))
+    for row in tables.get("one_rep_max", []):
+        name = " ".join(row["exercise"].split())[:64]
+        if name:
+            points.append(Point(STRENGTH_ESTIMATE, _noon(row["day"], tz), {"exercise": name},
+                                {"one_rm_kg": row["kg"]}))
+
+    # The journal, keyed by cycle id: its day is the one the app's export
+    # gives it (from the cycle's start, in the cycle's own offset), with that
+    # cycle's recovery, main sleep and strain on it.
+    cycles_by_id = {row["id"]: row for row in cycles}
+    main_sleep: Dict[int, Tuple[Dict, Dict]] = {}
+    for activity in activities:
+        score = by_id["sleep_scores"].get(activity["id"])
+        if activity["type"] == "sleep" and not (score or {}).get("nap"):
+            main_sleep[epoch(activity["during"][0])] = (score or {}, by_id["recovery_scores"].get(activity["id"]) or {})
+    journal: List[Point] = []
+    days: List[date] = []
+    no_cycle = 0
+    custom = {row["id"]: row.get("question") or row.get("title") for row in tables.get("custom_questions", [])}
+    answers = tables.get("journal", []) + [{**row, "question": custom.get(row["behavior_id"])}
+                                           for row in tables.get("custom_answers", [])]
+    for row in answers:
+        question = " ".join(str(row.get("question") or "").split())
+        cycle = cycles_by_id.get(row.get("cycle_id") or "")
+        if not question:
+            continue
+        if cycle is None:
+            no_cycle += 1
+            continue
+        start = cycle["during"][0]
+        zone = timezone(timedelta(minutes=cycle["offset"])) if cycle.get("offset") is not None else tz
+        day = journal_day(start, zone)
+        days += [day, start.astimezone(tz).date()]
+        fields: Dict[str, Any] = {"count": 1}
+        if isinstance(row.get("answered_yes"), bool):
+            fields["answered_yes"] = int(row["answered_yes"])
+        _put(fields, "magnitude", row.get("magnitude"))
+        if row.get("time") is not None:
+            local = row["time"].astimezone(zone)
+            fields["time_min"] = local.hour * 60 + local.minute
+        score, recovery = main_sleep.get(epoch(start), ({}, {}))
+        _put(fields, "recovery_score", recovery.get("recovery_score"))
+        hrv = recovery.get("hrv_rmssd_s")
+        _put(fields, "hrv_rmssd_ms", None if hrv is None else round(hrv * 1000, 10))
+        _put(fields, "asleep_s", _seconds(score.get("asleep_ms")), int)
+        _put(fields, "strain", cycle.get("strain"))
+        journal.append(Point(JOURNAL, datetime.combine(day, JOURNAL_HOUR, tzinfo=tz),
+                             {"question": question[:200]}, fields))
+    journal = collapse(journal)
+    span = Span(min(days), max(days)) if journal else None
+    points = collapse(points)
+
+    summary = [f"{what}: {matched} on the API's points, {alone} from before the API's first record"
+               + (f", {left} left out (the API's to write)" if left else "")
+               for what, (matched, alone, left) in (("sleeps", told["sleep"]), ("cycles", told["cycle"]),
+                                                    ("workouts", told["workout"])) if matched or alone or left]
+    per = Counter(point.measurement.name for point in points)
+    counts = ((len(heart_rate), "heart-rate sample(s)"), (per[SLEEP_STAGE.name], "sleep stage(s)"),
+              (per[STRESS.name], "stress reading(s)"), (per[VO2_MAX.name], "VO2 max estimate(s)"),
+              (per[HEALTHSPAN.name], "Healthspan week(s)"), (per[BODY_COMPOSITION.name], "weigh-in(s)"),
+              (per[STRENGTH_SET.name], "strength set(s)"), (per[STRENGTH_ESTIMATE.name], "one-rep max estimate(s)"),
+              (len(journal), "journal answer(s)"))
+    summary += [f"{count} {what}" for count, what in counts if count]
+    if relayed:
+        summary.append(f"{relayed} weigh-in(s) another app sent WHOOP left out (that app's to write)")
+    return points + heart_rate + journal, span, summary, no_cycle
+
+
+# ────────────────────────────────────────────────
 # Connector
 # ────────────────────────────────────────────────
 
 class WhoopConnector(Connector):
     key = SOURCE
     label = "Whoop"
-    description = ("Sleep, recovery, cycles and workouts from the WHOOP API (connect it on this page), and the "
-                   "journal from the app's data export. Built on kryoseu's Whoops.")
+    description = ("Sleep, recovery, cycles and workouts from the WHOOP API (connect it on this page); the "
+                   "journal from the app's data export; the heart rate, hypnogram, VO2 max and the rest of the "
+                   "history from WHOOP's privacy export. Built on kryoseu's Whoops.")
     icon = "bi-heart-pulse"
     category = "Sleep"
     # After the night is scored.
     default_schedule = "35 10 * * *"
     settings_class = WhoopSettings
-    measurements = (SLEEP_SESSION, JOURNAL, DAILY_ACTIVITY, EXERCISE)
+    measurements = (SLEEP_SESSION, JOURNAL, DAILY_ACTIVITY, EXERCISE, SLEEP_STAGE, HEART_RATE, STRESS, VO2_MAX,
+                    HEALTHSPAN, BODY_COMPOSITION, STRENGTH_SET, STRENGTH_ESTIMATE)
     required_env = (f"{PREFIX}CLIENT_ID", f"{PREFIX}CLIENT_SECRET", f"{PREFIX}REDIRECT_URI", secretbox.KEY_ENV)
     file_types = (".zip", ".csv")
     # Only the journal is rebuilt from an export (FileImport.spans): the API's
     # series are never dropped.
     rebuild_own_source = True
     uses_oauth = True
+    data_options = (
+        DataOption("The WHOOP API", "Connect it on this page.", "Daily, on its own.",
+                   "Sleeps and recoveries, cycles (strain, energy, steps) and workouts with their heart-rate "
+                   "zones, from the day you connect back to your first one."),
+        DataOption("The app's data export", "In the WHOOP app: More → App Settings → Data Export. WHOOP emails a "
+                   "link to a zip.", "Within a day; the link expires after 7 days.",
+                   "The journal (the API has none), the sleep need and debt, the workouts' zone shares and GPS "
+                   "flag. Import it again whenever you want the latest journal."),
+        DataOption("The privacy export", "Ask WHOOP for a copy of your personal data (a GDPR access request; "
+                   "WHOOP's privacy policy says where). It sends a zip of a few hundred files.",
+                   "Up to 30 days; it holds your data as of the request.",
+                   "Everything above, plus what nothing else gives: the heart rate minute by minute with skin "
+                   "temperature, the hypnogram, stress, VO₂ max, Healthspan (WHOOP Age), the strain target, the "
+                   "time to fall asleep, Strength Trainer's sets and one-rep maxes, the journal's amounts and "
+                   "times. The rest of the zip (account, payments, messages, locations) is never read."),
+    )
 
     @property
     def watch_dir(self) -> Optional[Path]:
@@ -837,8 +1317,17 @@ class WhoopConnector(Connector):
             return _state(load_cursor(db, self.key).get("sync"))["pinned"]
 
     def import_file(self, path: Path) -> FileImport:
+        """The app's export (its zip or one of its CSV files) or the privacy
+        export (its zip), told apart by the files they hold."""
+        privacy = whoop_privacy.is_privacy_export(path)
+        if not privacy and not zipfile.is_zipfile(path) and whoop_privacy.is_privacy_file(path.read_bytes()[:4096]):
+            raise ConnectorError("This is one file of WHOOP's privacy export: upload the whole zip, as WHOOP sent "
+                                 "it (its files are read together).")
         try:
-            tables, no_cycle = whoop_export.read_export(path)
+            if privacy:
+                tables = whoop_privacy.read_privacy_export(path)
+            else:
+                tables, no_cycle = whoop_export.read_export(path)
         except whoop_export.ExportFormatError as exc:
             raise ConnectorError(str(exc)) from None
         pins = self._pins()
@@ -847,7 +1336,11 @@ class WhoopConnector(Connector):
             # first run next to them at its own: let the API go first.
             raise ConnectorError("Whoop's API is connected but has not run yet: run it first (Run now), then "
                                  "import the export, so that it lands on the API's points.")
-        points, span, summary = export_points(tables, pins, ZoneInfo(app_settings.tz))
+        if privacy:
+            points, span, summary, no_cycle = privacy_points(tables, pins, ZoneInfo(app_settings.tz))
+            summary.insert(0, "WHOOP's privacy export")
+        else:
+            points, span, summary = export_points(tables, pins, ZoneInfo(app_settings.tz))
         if no_cycle:
             summary.append(f"{no_cycle} journal answer(s) with no cycle, left out (no date to place them)")
         if not points:

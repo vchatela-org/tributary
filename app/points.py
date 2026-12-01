@@ -194,7 +194,10 @@ def encode(points: Iterable[Point], source: str, user: Optional[str] = None,
     merged per key (measurement + tags + second), oldest first. `written`,
     when given, receives each line's WrittenPoint, in the order the lines are
     written."""
-    groups: Dict[Tuple, Dict[str, Any]] = {}
+    # Per key: [measurement, tags, epoch, numbers, texts or None, local or
+    # None]. A list, its dicts made only when needed, and each popped once its
+    # line is written: a whole-history import holds half a million of them.
+    groups: Dict[Tuple, list] = {}
     for point in points:
         m = point.measurement
         types = m.field_types
@@ -210,8 +213,9 @@ def encode(points: Iterable[Point], source: str, user: Optional[str] = None,
         key = (m.database, m.name, epoch, tuple(sorted(tags.items())))
         acc = groups.get(key)
         if acc is None:
-            acc = groups[key] = {"measurement": m, "tags": tags, "epoch": epoch, "numbers": {}, "texts": {},
-                                 "local": local_fields(epoch, tz) if m.local_time and not point.day_precision else {}}
+            acc = groups[key] = [m, tags, epoch, {}, None,
+                                 local_fields(epoch, tz) if m.local_time and not point.day_precision else None]
+        numbers = acc[3]
         for name, value in point.fields.items():
             kind = types.get(name)
             if kind is None or name in LOCAL_FIELDS:
@@ -219,30 +223,30 @@ def encode(points: Iterable[Point], source: str, user: Optional[str] = None,
             if not _usable(value):
                 continue
             if kind is str:
-                texts = acc["texts"].setdefault(name, set())
+                if acc[4] is None:
+                    acc[4] = {}
+                texts = acc[4].setdefault(name, set())
                 if m.last_wins:
                     texts.clear()
                 texts.add(str(value))
             elif kind is bool or m.last_wins:
-                acc["numbers"][name] = value  # a bool is not summed: the later point's value stands
+                numbers[name] = value  # a bool is not summed: the later point's value stands
             else:
-                acc["numbers"][name] = acc["numbers"].get(name, 0) + value
+                numbers[name] = numbers.get(name, 0) + value
 
     out: Dict[str, List[str]] = {}
     for key in sorted(groups, key=lambda k: (k[2], k[0], k[1], k[3])):
-        acc = groups[key]
-        m: Measurement = acc["measurement"]
-        fields: Dict[str, Any] = dict(acc["numbers"])
-        for name, values in acc["texts"].items():
+        m, tags, epoch, numbers, texts, local = groups.pop(key)
+        fields: Dict[str, Any] = numbers
+        for name, values in (texts or {}).items():
             fields[name] = " / ".join(sorted(values))
         if not fields:
             continue  # nothing but empty values: no point to write
-        fields.update(acc["local"])
-        out.setdefault(m.database, []).append(format_line(m.name, acc["tags"], fields, m.field_types, acc["epoch"],
-                                                          m.text_max))
+        fields.update(local or {})
+        out.setdefault(m.database, []).append(format_line(m.name, tags, fields, m.field_types, epoch, m.text_max))
         if written is not None:
             written.append(WrittenPoint(
-                PointKey(m.name, tuple(sorted(acc["tags"].items())), acc["epoch"]),
+                PointKey(m.name, key[3], epoch),
                 {name: _stored_value(value, m.field_types[name], m.text_max) for name, value in fields.items()}))
     return out
 
