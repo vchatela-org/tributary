@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.38.1](https://github.com/vchatela-org/tributary/compare/v0.38.0...v0.38.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **tests:** anchor the import checklist test to the current local month ([#169](https://github.com/vchatela-org/tributary/issues/169)) ([15790e4](https://github.com/vchatela-org/tributary/commit/15790e47ec6f9570793546db1d2f937c3e880da6))
+
+
+### Dependencies
+
+* bump chainguard/python from `e2736ac` to `1689a3c` ([#161](https://github.com/vchatela-org/tributary/issues/161)) ([0275de9](https://github.com/vchatela-org/tributary/commit/0275de92d29e81399f14f206f63f357b132dcc81))
+* bump cronsim from 2.8 to 2.9 ([#165](https://github.com/vchatela-org/tributary/issues/165)) ([653722f](https://github.com/vchatela-org/tributary/commit/653722f44bfd8dc004ec2ca76c63a68e2c8d2d93))
+
 ## [0.38.0](https://github.com/vchatela-org/tributary/compare/v0.37.1...v0.38.0) (2026-11-30)
 
 
