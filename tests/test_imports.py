@@ -362,12 +362,17 @@ def test_no_data_acknowledgment_is_per_connector_and_local_month(db):
 
 def test_real_import_is_separate_from_no_data_acknowledgment(client, db):
     key = "mytherapy"
-    month = views.monthly_import_period()["key"]
+    # The checklist reads the real clock, while `record` defaults to the module's
+    # fixed NOW: date the synthetic run inside the month the checklist computes,
+    # or the run reads as last month's and the test fails from the next month on.
+    period = views.monthly_import_period()
+    month = period["key"]
+    this_month = period["start"] + timedelta(hours=1)
     db.add(MonthlyImportAcknowledgment(connector=key, month=month))
     db.commit()
     assert item(views.import_checklist(db), key)["state"] == "no_data"
 
-    imported = record(db, key, points=0)
+    imported = record(db, key, points=0, started=this_month)
     current = item(views.import_checklist(db), key)
     assert current["state"] == "done" and current["last_import"].id == imported.id
     assert current["acknowledgment"] is not None
@@ -379,7 +384,8 @@ def test_real_import_is_separate_from_no_data_acknowledgment(client, db):
 
     # A failed check does not revoke an acknowledgment-only completion either.
     db.add(MonthlyImportAcknowledgment(connector="myfitnesspal", month=month))
-    record(db, "myfitnesspal", dry_run=True, status="error", message="synthetic bad check")
+    record(db, "myfitnesspal", dry_run=True, status="error", message="synthetic bad check",
+           started=this_month)
     current = item(views.import_checklist(db), "myfitnesspal")
     assert current["state"] == "no_data" and current["done"]
     assert current["activity"]["label"] == "Check failed"
