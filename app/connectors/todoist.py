@@ -23,9 +23,10 @@ API (https://developer.todoist.com/api/v1/), auth `Authorization: Bearer <token>
       Complete on a Pro plan; 7 days on a free one.
   GET /tasks/completed/stats     karma (last 7 days, daily), lifetime count,
                                  goals and streaks.
-Lists are paged (`next_cursor`), each page turned into points as it comes
-(the payloads, task descriptions included, are not kept). 429 and 5xx
-answers are retried; a redirect is refused (the token would follow it).
+Lists are paged (`next_cursor`); completed task pages keep only the fields
+a point (and the parent walk) needs, task descriptions dropped as each page
+comes. 429 and 5xx answers are retried; a redirect is refused (the token
+would follow it).
 
 Mapping (times in UTC seconds; "local" = TRIBUTARY_TZ):
   todoist_task_completed  one per completed task, at completed_at. Tags
@@ -34,7 +35,10 @@ Mapping (times in UTC seconds; "local" = TRIBUTARY_TZ):
                           ("true"/"false"). Fields count=1, lead_time_hours
                           (creation -> completion), postponed_count,
                           duration_minutes, late_days (completion's local
-                          date - due date; one-off tasks only).
+                          date - due date; one-off tasks only). With
+                          TRIBUTARY_TODOIST_TASK_TEXT, parent_path too: the
+                          subtask's ancestors, outermost first, which the
+                          weekly review shows as context.
   todoist_completion      one per activity event, at event_date. Tags
                           task_id, project. Field count=1.
   todoist_karma           karma (daily average), at each day's local midnight.
@@ -43,8 +47,16 @@ Mapping (times in UTC seconds; "local" = TRIBUTARY_TZ):
                           day, the last run of the day wins.
   With TRIBUTARY_TODOIST_TASK_TEXT, the task's text too, whole as the job
   wrote it: `content` (and `labels`, comma-joined) on
-  todoist_task_completed, `content` on todoist_completion. Off by default:
-  Tributary writes no free text unless asked (docs/schema.md).
+  todoist_task_completed, `content` on todoist_completion, and
+  `parent_path` (the subtask's ancestors' content) on
+  todoist_task_completed. Off by default: Tributary writes no free text
+  unless asked (docs/schema.md).
+The parent path is resolved from the completed pages read in the same run
+(a completed ancestor is there) and, for an ancestor still open,
+GET /tasks/{id}, at most one request per ancestor and a capped number per
+run. A parent already completed before an incremental run's lookback is
+neither in its pages nor fetchable (404 on an active-task read), so that
+path is left out; a full run reads the whole history and finds it.
 Records sharing a key (same tags, same second: an activity on a window's
 boundary comes with both windows) are merged, the later one's values
 winning, as consecutive writes would (`last_wins`: the core would sum them).
@@ -65,7 +77,7 @@ import http.client
 import json
 from datetime import date, datetime, time, timedelta, timezone
 from time import sleep
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -86,6 +98,13 @@ PAGE_LIMIT = 200
 # /tasks/completed/by_completion_date takes at most 3 months per request
 # (90-day windows, as the job's backfill walked every year since 2021).
 WINDOW = timedelta(days=90)
+# A subtask's context: ancestors walked, and active-task requests a run may
+# make. A completed ancestor is in the run's own pages; only one still open
+# needs GET /tasks/{id}. The cap keeps a full backfill under Todoist's rate
+# limit; the newest subtasks are resolved first, and the rest simply get no
+# parent path.
+MAX_PARENT_DEPTH = 6
+MAX_PARENT_LOOKUPS = 500
 # 429 and 5xx: retried after 2, 4, 8 s, or the Retry-After asked when
 # longer, up to a minute: runs share one scheduler, a run that gives up is
 # read again by the next.
@@ -104,8 +123,8 @@ _AS_THE_JOB = {"tagged_source": False, "tagged_user": False, "last_wins": True, 
 TASK_COMPLETED = Measurement(
     database="TodoistStats", name="todoist_task_completed",
     tags=("task_id", "project", "section", "priority", "recurring", "subtask"),
-    fields={"count": int, "content": str, "labels": str, "lead_time_hours": float, "postponed_count": int,
-            "duration_minutes": int, "late_days": int},
+    fields={"count": int, "content": str, "labels": str, "parent_path": str, "lead_time_hours": float,
+            "postponed_count": int, "duration_minutes": int, "late_days": int},
     **_AS_THE_JOB,
 )
 COMPLETION = Measurement(
@@ -205,7 +224,8 @@ def local_midnight(day: date, tz: ZoneInfo) -> datetime:
 
 
 def task_points(tasks: List[Dict], projects: Mapping[str, str], sections: Mapping[str, str], tz: ZoneInfo,
-                text: bool) -> List[Point]:
+                text: bool, parent_paths: Optional[Mapping[str, str]] = None) -> List[Point]:
+    paths = parent_paths or {}
     points = []
     for task in tasks:
         completed = parse_datetime(task.get("completed_at"))
@@ -219,6 +239,9 @@ def task_points(tasks: List[Dict], projects: Mapping[str, str], sections: Mappin
             labels = task.get("labels")
             if labels and isinstance(labels, list):
                 fields["labels"] = ",".join(sorted(str(label) for label in labels))
+            path = paths.get(str(task["id"]))
+            if path:
+                fields["parent_path"] = path
         added = parse_datetime(task.get("added_at"))
         if added is not None and added <= completed:
             fields["lead_time_hours"] = round((completed - added).total_seconds() / 3600, 2)
@@ -240,6 +263,64 @@ def task_points(tasks: List[Dict], projects: Mapping[str, str], sections: Mappin
             "subtask": "true" if task.get("parent_id") else "false",
         }, fields))
     return points
+
+
+def slim_task(task: Dict, text: bool) -> Dict:
+    """What a completed task's point and the parent walk need; its description
+    is dropped."""
+    kept = {key: task.get(key) for key in (
+        "id", "project_id", "section_id", "parent_id", "priority", "due", "duration",
+        "added_at", "completed_at", "postponed_count")}
+    if text:
+        kept["content"] = task.get("content")
+        kept["labels"] = task.get("labels")
+    return kept
+
+
+def ancestor_paths(tasks: List[Dict], fetch_parent: Callable[[str], Optional[Dict]],
+                   max_lookups: int = MAX_PARENT_LOOKUPS) -> Dict[str, str]:
+    """Each completed subtask's ancestors, outermost first, as their content
+    joined by " → ". A completed ancestor is in `tasks`; `fetch_parent` reads
+    one still open (None when it can no longer be read). Newest subtasks first,
+    so a full run's capped lookups cover the recent weeks."""
+    known: Dict[str, Optional[Tuple[str, Optional[str]]]] = {
+        str(task["id"]): (task.get("content") or "",
+                          str(task["parent_id"]) if task.get("parent_id") else None)
+        for task in tasks if task.get("id")}
+    lookups = 0
+
+    def ancestor(task_id: str) -> Optional[Tuple[str, Optional[str]]]:
+        nonlocal lookups
+        if task_id in known:
+            return known[task_id]
+        if lookups >= max_lookups:
+            return None
+        lookups += 1
+        parent = fetch_parent(task_id)
+        known[task_id] = None if parent is None else (
+            parent.get("content") or "",
+            str(parent["parent_id"]) if parent.get("parent_id") else None)
+        return known[task_id]
+
+    paths: Dict[str, str] = {}
+    for task in sorted(tasks, key=lambda item: item.get("completed_at") or "", reverse=True):
+        task_id = str(task.get("id") or "")
+        current = str(task.get("parent_id") or "")
+        names: List[str] = []
+        seen = set()
+        depth = 0
+        while current and depth < MAX_PARENT_DEPTH and current not in seen:
+            depth += 1
+            seen.add(current)
+            found = ancestor(current)
+            if found is None:
+                break
+            name, current = found
+            if name:
+                names.append(name)
+        if names:
+            paths[task_id] = " → ".join(reversed(names))
+    return paths
 
 
 def slim_event(event: Dict, text: bool) -> Dict:
@@ -347,7 +428,7 @@ class TodoistConnector(Connector):
 
     # -- API -----------------------------------------------------------------
 
-    def _get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
+    def _get(self, path: str, params: Optional[Dict[str, Any]] = None, missing_ok: bool = False) -> Any:
         url = API_URL.rstrip("/") + path + ("?" + urlencode(params) if params else "")
         headers = {"Authorization": f"Bearer {self.settings.token.get_secret_value().strip()}",
                    "Accept": "application/json", "User-Agent": f"Tributary/{__version__}"}
@@ -363,6 +444,8 @@ class TodoistConnector(Connector):
                 if exc.code == 403:
                     raise ConnectorError(f"Todoist refused {path} (403): check the token, and the plan "
                                          "(the activity log is a paid feature beyond 7 days).") from None
+                if exc.code == 404 and missing_ok:
+                    return None
                 if exc.code not in _RETRYABLE or attempt >= RETRIES:
                     raise ConnectorError(f"Todoist answered {exc.code} on {path}.") from None
                 retry_after = exc.headers.get("Retry-After") if exc.headers else None
@@ -408,6 +491,12 @@ class TodoistConnector(Connector):
     def _joined_at(self) -> Optional[datetime]:
         return parse_datetime(_dict(self._get("/user")).get("joined_at"))
 
+    def _parent_task(self, task_id: str) -> Optional[Dict]:
+        """One ancestor still open (GET /tasks only returns active tasks); None
+        once it is completed or deleted, or unreadable."""
+        data = self._get(f"/tasks/{task_id}", missing_ok=True)
+        return data if isinstance(data, dict) else None
+
     # -- Sync ----------------------------------------------------------------
 
     def sync(self, cursor: Any) -> SyncResult:
@@ -430,10 +519,12 @@ class TodoistConnector(Connector):
         # Live names win; the events' annotations only fill in deleted projects.
         projects = {**project_names_from_events(events), **projects}
         completions = event_points(events, projects, text)
-        tasks: List[Point] = []
+        completed: List[Dict] = []
         for page in self._windows("/tasks/completed/by_completion_date", "items", since, now, {},
                                   ("since", "until")):
-            tasks += task_points(page, projects, sections, tz, text)
+            completed += [slim_task(task, text) for task in page]
+        paths = ancestor_paths(completed, self._parent_task) if text else {}
+        tasks = task_points(completed, projects, sections, tz, text, paths)
         stats = self._get("/tasks/completed/stats")
         if not isinstance(stats, dict):
             raise ConnectorError("Unexpected answer from Todoist on /tasks/completed/stats.")
