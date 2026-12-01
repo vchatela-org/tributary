@@ -17,7 +17,7 @@ export only hold active tasks, not completed ones or archived projects.
    | Variable | |
    |---|---|
    | `TRIBUTARY_TODOIST_TOKEN` | The API token. |
-   | `TRIBUTARY_TODOIST_TASK_TEXT` | `true` to also write each task's name and labels (default `false`), see [Privacy](#privacy). |
+   | `TRIBUTARY_TODOIST_TASK_TEXT` | `true` to also write each task's name and labels, and a subtask's parent path (default `false`), see [Privacy](#privacy). |
    | `TRIBUTARY_TODOIST_LOOKBACK_DAYS` | Days read again before the last sync, for a task ticked off on a phone that synced later (default 3). |
    | `TRIBUTARY_TODOIST_SCHEDULE` | A 5-field cron expression, in `TRIBUTARY_TZ` (default: daily at 00:30). Set it on the source's page instead, when you can: see [Scheduling](../scheduling.md). |
    | `TRIBUTARY_TODOIST_INTERVAL_MINUTES` | Deprecated: minutes between two syncs, counted from the start. Superseded by the schedule; still honoured so an existing deployment keeps working. |
@@ -31,7 +31,7 @@ export only hold active tasks, not completed ones or archived projects.
 
 | Measurement | One point per | Time | Tags | Fields |
 |---|---|---|---|---|
-| `todoist_task_completed` | completed task | its completion | `task_id`, `project`, `section`, `priority`, `recurring`, `subtask` | `count` (1), `lead_time_hours`, `postponed_count`, `duration_minutes`, `late_days`; `content`, `labels` with task text |
+| `todoist_task_completed` | completed task | its completion | `task_id`, `project`, `section`, `priority`, `recurring`, `subtask` | `count` (1), `lead_time_hours`, `postponed_count`, `duration_minutes`, `late_days`; `content`, `labels`, `parent_path` with task text |
 | `todoist_completion` | completion | the completion | `task_id`, `project` | `count` (1); `content` with task text |
 | `todoist_karma` | day | local midnight | none | `karma` (the day's average) |
 | `todoist_stats` | day | local midnight | none | `karma`, `completed_count` (lifetime), `daily_goal`, `weekly_goal`, `current_daily_streak`, `max_daily_streak`, `current_weekly_streak`, `max_weekly_streak` |
@@ -46,6 +46,15 @@ export only hold active tasks, not completed ones or archived projects.
   completion's local date minus the due date (negative: early), for one-off
   tasks only (a recurring task's due date has already moved on).
   `lead_time_hours` runs from the task's creation to its completion.
+- `parent_path` is a subtask's ancestors' names, outermost first, joined
+  by ` → ` (`Finance → Quarterly reporting`): the context a completion
+  list otherwise lacks. It is not a tag, so it never changes a point's
+  identity. An ancestor still open is read with `GET /tasks/{id}`, since the
+  completed-task pages only hold what was completed in this run. A parent
+  completed before an incremental sync's lookback cannot be read, and that
+  subtask gets no path; a full resync reads the whole history and finds
+  completed ancestors there. At most 500 open-parent requests are made per
+  run, newest subtasks first.
 - `project` is the project's current name (archived projects included); a
   project deleted since keeps the name the activity log remembers, else
   `(unknown)`. A renamed project or section starts new series under its
@@ -75,9 +84,9 @@ export only hold active tasks, not completed ones or archived projects.
 
 Task names are free text, and InfluxDB often runs without authentication:
 Tributary writes them only with `TRIBUTARY_TODOIST_TASK_TEXT=true` (then
-`content` and `labels`; a dashboard listing completions needs them). Task
-descriptions and comments are never read. Project and section names are
-tags, as a dashboard filters by them.
+`content` and `labels`, and a subtask's `parent_path`; a dashboard listing
+completions needs them). Task descriptions and comments are never read.
+Project and section names are tags, as a dashboard filters by them.
 
 The API's user profile (email, name, its own token) is never kept: only the
 account's creation date is read, on a first or full sync. The token lives
