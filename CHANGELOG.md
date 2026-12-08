@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.39.1](https://github.com/vchatela-org/tributary/compare/v0.39.0...v0.39.1) (2026-12-08)
+
+
+### Dependencies
+
+* bump chainguard/python from `1689a3c` to `f986be5` ([#173](https://github.com/vchatela-org/tributary/issues/173)) ([89b728a](https://github.com/vchatela-org/tributary/commit/89b728a5800f6edb17cc0e007f0b8605bd328d94))
+* bump fastapi from 0.165.0 to 0.165.2 ([#177](https://github.com/vchatela-org/tributary/issues/177)) ([5b14308](https://github.com/vchatela-org/tributary/commit/5b143082d1ff9f9a02330cc9f5c2411704ad2b4d))
+* bump pydantic-settings from 2.16.3 to 2.16.4 ([#174](https://github.com/vchatela-org/tributary/issues/174)) ([073b526](https://github.com/vchatela-org/tributary/commit/073b5260cc99acddb15ebf551778d4c00e2f15f7))
+* bump renpho-api from 0.5.0 to 0.5.1 ([#175](https://github.com/vchatela-org/tributary/issues/175)) ([16ff2ca](https://github.com/vchatela-org/tributary/commit/16ff2ca316898c763892312623f23b2bf2d38743))
+* bump sqlalchemy from 2.1.9 to 2.1.10 ([#178](https://github.com/vchatela-org/tributary/issues/178)) ([776f895](https://github.com/vchatela-org/tributary/commit/776f895c4cb19baf730766fe1c9e8f4393302b1c))
+
 ## [0.39.0](https://github.com/vchatela-org/tributary/compare/v0.38.1...v0.39.0) (2026-12-01)
 
 
