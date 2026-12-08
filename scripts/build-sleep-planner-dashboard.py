@@ -246,9 +246,10 @@ def timeseries(title, description, targets, unit, p, decimals=0, datasource=MIXE
     overrides = [{"matcher": {"id": "byName", "options": name},
                   "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": hex_}}]}
                  for name, hex_ in COLOURS.items()]
-    overrides.append({"matcher": {"id": "byRegexp", "options": "/ app$/"},
-                      "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": APP}},
-                                     {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 6]}}]})
+    if any((t.get("alias") or "").endswith(" app") for t in targets):
+        overrides.append({"matcher": {"id": "byRegexp", "options": "/ app$/"},
+                          "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": APP}},
+                                         {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 6]}}]})
     return {"type": "timeseries", "title": title, "id": next(_ids), "description": description,
             "datasource": datasource, "gridPos": p, "fieldConfig": {"defaults": defaults, "overrides": overrides},
             "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
@@ -335,6 +336,13 @@ def build():
          "consistency.", [app('mean("score")'), model("sleep_score")], "percent", 0),
         ("Sleep consistency", "How much the night's sleep window overlaps the four before it.",
          [app('mean("consistency_pct")'), model("consistency")], "percent", 0),
+        ("Time to fall asleep", "The app's own (in WHOOP's privacy export, up to the day it was asked for), and the "
+         "one each device's night gives the planner: WHOOP's where its export has it, a Fitbit's own, 0 for a Garmin.",
+         [app('mean("latency_s") / 60'), model("latency_s", " / 60")], "suffix: min", 0),
+        ("Bedtime against WHOOP's planner", "For a night WHOOP gave optimal sleep times (its privacy export), the "
+         "bedtime the model plans for the same wake-up, from the nights before it, less WHOOP's own: above 0 the "
+         "model sends you to bed later, below 0 earlier.",
+         [model("bed_by_vs_app_s", " / 60")], "suffix: min", 0),
     ]
     for i, (title, description, targets, unit, decimals) in enumerate(charts):
         panels.append(timeseries(title, description, targets, unit, pos(12 * (i % 2), y + 8 * (i // 2), 12, 8),

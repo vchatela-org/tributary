@@ -34,6 +34,12 @@ close they come, in docs/connectors/whoop_model.md):
   bedtime      = wake-up − target × need ÷ efficiency − time to fall asleep
                  (target 100 % "peak", 85 % "perform"): the dashboard computes
                  it from `whoop_model_tonight`, for the wake-up the reader picks.
+                 Time to fall asleep: WHOOP's own (`latency_s`, from its privacy
+                 export) on the nights that have it, a Fitbit's, else 0.
+                 Checked against WHOOP's own planner night by night: for a WHOOP
+                 night that has WHOOP's "optimal sleep times", the bedtime the
+                 model gives for that window's wake-up (`bed_by_s`) and how far
+                 it is from WHOOP's own start (`bed_by_vs_app_s`).
 
 Mapping (SleepStats, tag `input` = the device the night comes from):
   whoop_model          one point per night and input, at its end (the wake-up,
@@ -41,7 +47,8 @@ Mapping (SleepStats, tag `input` = the device the night comes from):
                        and time in bed used, the scores, the strain of the
                        cycle before (`strain_prev`) and of the cycle that
                        starts with this night (`day_strain`, `day_complete` 0
-                       while it is still running).
+                       while it is still running); for `whoop`, the planner's
+                       bedtime against WHOOP's optimal sleep times.
   whoop_model_tonight  one point per input, at the end of its last night: what
                        the planner needs for the coming night -- the debt
                        carried, the 14-night median efficiency and time to fall
@@ -128,7 +135,8 @@ MODEL = Measurement(
     fields={"need_s": float, "need_base_s": float, "need_strain_s": float, "need_debt_s": float,
             "asleep_s": float, "in_bed_s": float, "efficiency": float, "latency_s": float,
             "sleep_score": float, "consistency": float, "recovery": float,
-            "strain_prev": float, "day_strain": float, "day_complete": int},
+            "strain_prev": float, "day_strain": float, "day_complete": int,
+            "bed_by_s": int, "bed_by_vs_app_s": float},
     last_wins=True,
 )
 TONIGHT = Measurement(
@@ -182,9 +190,11 @@ class Night:
     end: int
     asleep: float        # seconds
     in_bed: float
-    latency: float = 0.0
+    latency: Optional[float] = 0.0  # time to fall asleep; None: the source does not say
     hrv: Optional[float] = None
     rhr: Optional[float] = None
+    # WHOOP's "optimal sleep times" for the night (epoch seconds), when it gave them.
+    optimal: Optional[Tuple[int, int]] = None
 
 
 @dataclass
@@ -200,6 +210,9 @@ class Row:
     score: Optional[float]
     recovery: Optional[float]
     strain_prev: Optional[float]
+    # The planner's bedtime for the wake-up of WHOOP's optimal sleep times, from
+    # the nights before (epoch seconds), when the night has those times.
+    bed_by: Optional[float] = None
 
 
 def constants(overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -253,6 +266,24 @@ def recovery(c: Dict[str, Any], ln_hrv: float, baseline_ln_hrv: List[float], sco
     return 100 * sigmoid(h * (ln_hrv - sum(baseline_ln_hrv) / len(baseline_ln_hrv)) + p * score + k)
 
 
+def usual_efficiency(rows: List[Row]) -> float:
+    """The planner's efficiency: the median of the last 14 nights, 90 % before any."""
+    effs = [r.efficiency for r in rows[-14:] if r.efficiency]
+    return median(effs) if effs else 90.0
+
+
+def usual_latency(rows: List[Row]) -> float:
+    """The planner's time to fall asleep: the median of the last 14 nights that
+    have one, 0 when none does (a strap whose export has not reached them)."""
+    known = [r.night.latency for r in rows[-14:] if r.night.latency is not None]
+    return median(known) if known else 0.0
+
+
+def bed_by(need: float, wake: float, before: List[Row]) -> float:
+    """The planner's bedtime at the Peak goal for a wake-up, from the nights before."""
+    return wake - need * 100 / usual_efficiency(before) - usual_latency(before)
+
+
 def apply(nights: List[Night], strain: Dict[date, Optional[float]], c: Dict[str, Any], base_s: float) -> List[Row]:
     """Night by night, in order: the debt of each night depends on the need
     and the score of the one before."""
@@ -281,7 +312,8 @@ def apply(nights: List[Night], strain: Dict[date, Optional[float]], c: Dict[str,
             if len(ln_hrv) >= 7 and score is not None:
                 rec = recovery(c, ln, ln_hrv[-30:], score)
             ln_hrv.append(ln)
-        rows.append(Row(n, need, base_s, ns, debt, eff, cons, score, rec, s_prev))
+        planned = bed_by(need, n.optimal[1], rows) if n.optimal else None
+        rows.append(Row(n, need, base_s, ns, debt, eff, cons, score, rec, s_prev, planned))
     return rows
 
 
@@ -326,11 +358,8 @@ def tonight(rows: List[Row], c: Dict[str, Any], strain_so_far: Optional[float]) 
     if not rows:
         return None
     last = rows[-1]
-    recent = rows[-14:]
-    effs = [r.efficiency for r in recent if r.efficiency]
     return Tonight(debt=debt_s(c, last.need, last.night.asleep, last.score),
-                   efficiency=median(effs) if effs else 90.0,
-                   latency=median(r.night.latency for r in recent),
+                   efficiency=usual_efficiency(rows), latency=usual_latency(rows),
                    strain_so_far=strain_so_far)
 
 
@@ -512,13 +541,20 @@ class WhoopModelConnector(Connector):
     def _read_whoop(self, start: int, end: int) -> Device:
         window = f"time >= {_lit(start)} AND time < {_lit(end)}"
         nights = []
+        # latency_s and the optimal sleep times come from WHOOP's privacy export
+        # only: a night the export has not reached has neither.
         for r in self._select("SleepStats", "SELECT \"start\", \"asleep_s\", \"in_bed_s\", \"hrv_rmssd_ms\", "
-                                            "\"resting_hr\" FROM \"sleep_session\" WHERE \"source\" = 'whoop' "
+                                            "\"resting_hr\", \"latency_s\", \"optimal_start\", \"optimal_end\" "
+                                            "FROM \"sleep_session\" WHERE \"source\" = 'whoop' "
                                             f"AND \"kind\" = 'night'{self._user()} AND {window}"):
             if r.get("asleep_s") and r.get("start"):
                 end_s = int(r["time"])
+                latency = r.get("latency_s")
+                optimal = (int(r["optimal_start"]), int(r["optimal_end"])) \
+                    if r.get("optimal_start") and r.get("optimal_end") else None
                 nights.append(Night(self._local(end_s), int(r["start"]), end_s, float(r["asleep_s"]),
-                                    float(r.get("in_bed_s") or 0), 0.0, r.get("hrv_rmssd_ms"), r.get("resting_hr")))
+                                    float(r.get("in_bed_s") or 0), None if latency is None else float(latency),
+                                    r.get("hrv_rmssd_ms"), r.get("resting_hr"), optimal))
         device = Device(nights=self._keep_longest(nights))
         # A WHOOP cycle starts at sleep onset (the evening before): its day is
         # that night's wake date.
@@ -634,6 +670,9 @@ class WhoopModelConnector(Connector):
             if device.strain.get(r.night.key) is not None:
                 fields["day_strain"] = device.strain[r.night.key]
                 fields["day_complete"] = 1 if device.complete.get(r.night.key) else 0
+            if r.bed_by is not None and r.night.optimal:
+                fields["bed_by_s"] = int(round(r.bed_by))
+                fields["bed_by_vs_app_s"] = r.bed_by - r.night.optimal[0]
             points.append(Point(MODEL, datetime.fromtimestamp(r.night.end, timezone.utc), {"input": name},
                                 {k: v for k, v in fields.items() if v is not None}))
         plan = tonight(rows, c, device.strain.get(rows[-1].night.key) if rows else None) if plan else None

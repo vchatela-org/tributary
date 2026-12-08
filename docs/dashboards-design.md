@@ -19,7 +19,10 @@ variability; a watch, a strap and a food diary all log a run.
 | Steps, calories burned | `garmin`, `whoop`, `fitbit` | `GarminStats..DailyStats`; `BodyStats..daily_activity`; `FitbitHealthStats..Total Steps`, `..calories` |
 | Workouts: count, time, calories, heart-rate zones | `garmin`, `myfitnesspal` (which also receives the watch's workouts), `whoop`, `fitbit` | `GarminStats..ActivitySummary`; `BodyStats..exercise`; `FitbitHealthStats..Activity Records` |
 | Recovery, skin temperature, strain | `whoop` today, any source writing the same fields | `SleepStats..sleep_session`; `BodyStats..daily_activity` |
-| Intensity minutes, VO₂ max | `garmin` only | `GarminStats..DailyStats`, `..VO2_Max` |
+| Intensity minutes | `garmin` only | `GarminStats..DailyStats` |
+| VO₂ max | `garmin`, `whoop` (its privacy export) | `GarminStats..VO2_Max`; `BodyStats..vo2_max` |
+| Heart rate through the day, stress | `whoop` (its privacy export) today, any source writing the same fields | `BodyStats..heart_rate`, `..stress` |
+| WHOOP Age, pace of aging | `whoop` (its privacy export) | `BodyStats..healthspan` |
 
 Rules every panel follows:
 
@@ -66,6 +69,9 @@ Rules every panel follows:
    | `activity_from` | *Activity from* | steps and daily totals (calories burned) |
    | `workouts_from` | *Workouts from* | workouts, their time and heart-rate zones |
    | `weight_from` | *Weight from*, *Readings from* | weight and body composition |
+   | `vo2_from` | *VO₂ max from* | VO₂ max |
+   | `stress_from` | *Stress from* | the time in each stress zone |
+   | `age_from` | *WHOOP Age from* | WHOOP's own WHOOP Age and pace of aging |
 
    One picker per value, not per family, because a device can be the better
    source of one value and not of another: a strap's HRV, a watch's sleep
@@ -211,14 +217,21 @@ no dashboard change; without it, they show the other sources.
   - every graph: time asleep, stages, score, deep and REM, resting heart
     rate, HRV, SpO₂, breathing rate, recovery score, skin temperature;
   - the regularity row: bedtime and wake-up, their spread;
-  - the tiles, when picked.
+  - the tiles, when picked;
+  - from its privacy export: the time to fall asleep, and, for one night,
+    the hypnogram and the heart rate.
 - **Healthspan:**
-  - every indicator but VO₂ max, when picked: sleep consistency, hours of
-    sleep, heart-rate zones, strength time, steps, resting heart rate;
+  - every indicator, when picked: sleep consistency, hours of sleep,
+    heart-rate zones, strength time, steps, resting heart rate, and VO₂ max
+    from its privacy export;
+  - WHOOP's own WHOOP Age and pace of aging (its privacy export), beside the
+    estimate;
   - the resting heart rate, HRV, time asleep, workout time and steps
     trends.
 - **Activity & fitness:**
   - steps, strain and calories burned per day;
+  - from its privacy export: VO₂ max, the heart rate through the day, the
+    time in each stress zone;
   - workout time, count and calories per week;
   - heart-rate zones and the tiles, when picked.
 - **Correlations:** time asleep, HRV and workouts, when picked.
@@ -265,10 +278,10 @@ described in [dashboards.md](dashboards.md).
 
 | Rank | Dashboard | Question | Reads | Status |
 |---|---|---|---|---|
-| 1 | **Healthspan** | Are the long-run markers moving the right way? WHOOP's nine indicators (sleep consistency and hours, heart-rate zones, strength time, steps, VO₂ max, resting heart rate, lean body mass) on its scales, their age impacts and an estimated WHOOP Age; HRV, weight and body fat, medication taken. | `GarminStats`: `SleepSummary`, `DailyStats`, `VO2_Max`, `ActivitySummary`, `BodyComposition`; `SleepStats..sleep_session`; `BodyStats`: `body_composition`, `body_levels`, `exercise`, `daily_activity`, `medication`; `FitbitHealthStats`: `Sleep Summary`, `Total Steps`, `RestingHR`, `HRV` | Built |
-| 2 | **Sleep** | How long, how deep and how regular each night is, and what the night's heart said, per device. | `GarminStats..SleepSummary`; `SleepStats..sleep_session`; `FitbitHealthStats`: `Sleep Summary`, `Sleep Levels`, `RestingHR`, `HRV`, `SPO2`, `BreathingRate` | Built |
+| 1 | **Healthspan** | Are the long-run markers moving the right way? WHOOP's nine indicators (sleep consistency and hours, heart-rate zones, strength time, steps, VO₂ max, resting heart rate, lean body mass) on its scales, their age impacts and an estimated WHOOP Age; HRV, weight and body fat, medication taken. | `GarminStats`: `SleepSummary`, `DailyStats`, `VO2_Max`, `ActivitySummary`, `BodyComposition`; `SleepStats..sleep_session`; `BodyStats`: `body_composition`, `body_levels`, `exercise`, `daily_activity`, `medication`, `vo2_max`, `healthspan`; `FitbitHealthStats`: `Sleep Summary`, `Total Steps`, `RestingHR`, `HRV` | Built |
+| 2 | **Sleep** | How long, how deep and how regular each night is, and what the night's heart said, per device. | `GarminStats..SleepSummary`; `SleepStats`: `sleep_session`, `sleep_stage`; `BodyStats..heart_rate`; `FitbitHealthStats`: `Sleep Summary`, `Sleep Levels`, `RestingHR`, `HRV`, `SPO2`, `BreathingRate` | Built |
 | 3 | **Correlations** | Does a short night cost the next day's tasks? Does evening reading change the night? Does training load show in HRV? | `SleepStats`, `GarminStats`, `TodoistStats..todoist_completion`, `MediaStats..reading_session`, `BodyStats`: `exercise`, `daily_activity` | Built |
-| 4 | **Activity & fitness** | How much you move and train, per device: steps, strain, calories burned, intensity minutes, workouts, heart-rate zones, VO₂ max. | `GarminStats`: `DailyStats`, `ActivitySummary`, `VO2_Max`; `BodyStats`: `daily_activity`, `exercise`; `FitbitHealthStats`: `Total Steps`, `calories`, `Activity Records` | Built |
+| 4 | **Activity & fitness** | How much you move and train, per device: steps, strain, calories burned, intensity minutes, workouts, heart-rate zones, VO₂ max, the day's heart rate and stress. | `GarminStats`: `DailyStats`, `ActivitySummary`, `VO2_Max`; `BodyStats`: `daily_activity`, `exercise`, `vo2_max`, `heart_rate`, `stress`; `FitbitHealthStats`: `Total Steps`, `calories`, `Activity Records` | Built |
 | 5 | Weekly review | This week against the four before: sleep, workouts, reading, tasks, doses, weight. | all of the above, `time(1w)` | Proposed |
 | 6 | Energy balance | Intake against the calories burned, and the weight trend that follows. | `BodyStats`: `nutrition`, `daily_activity`, weights; `GarminStats..DailyStats` | Proposed |
 | 7 | **Habits & recovery** | Which journal answers (an evening habit, a late meal) go with a higher or lower recovery? What goes with a yes to one question? | `SleepStats`: `journal` (Whoop export) | Built |

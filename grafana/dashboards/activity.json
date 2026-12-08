@@ -1,7 +1,7 @@
 {
   "uid": "tributary-activity",
   "title": "Activity & fitness",
-  "description": "How much you move and train, every source side by side: steps, strain and calories burned per day, intensity minutes and VO2 max, workouts per week (time, count, calories) and heart-rate zones.",
+  "description": "How much you move and train, every source side by side: steps, strain and calories burned per day, intensity minutes and VO2 max, workouts per week (time, count, calories) and heart-rate zones, the heart rate through the day and the time in each stress zone.",
   "tags": [
     "tributary",
     "fitness"
@@ -182,11 +182,55 @@
         "regex": "/^(?!(?:${days:pipe})$).*$/"
       },
       {
+        "type": "query",
+        "name": "vo2s",
+        "label": "VO₂ max sources",
+        "description": "Every source of VO₂ max in BodyStats, for its picker.",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${body}"
+        },
+        "definition": "SHOW TAG VALUES FROM \"vo2_max\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "query": "SHOW TAG VALUES FROM \"vo2_max\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "type": "query",
+        "name": "stresses",
+        "label": "Stress sources",
+        "description": "Every source of stress in BodyStats, for its picker.",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${body}"
+        },
+        "definition": "SHOW TAG VALUES FROM \"stress\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "query": "SHOW TAG VALUES FROM \"stress\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "multi": true,
+        "includeAll": true
+      },
+      {
         "type": "custom",
         "name": "source",
         "label": "Sources",
         "description": "The sources the graphs draw, one colour each.",
-        "query": "${days:csv},garmin,${workouts:csv},fitbit",
+        "query": "${days:csv},garmin,${workouts:csv},${vo2s:csv},fitbit",
         "hide": 0,
         "current": {
           "text": "All",
@@ -214,6 +258,30 @@
         "label": "Workouts from",
         "description": "The source of the workouts. A workout two apps received is in both: pick one.",
         "query": "${days:csv},garmin,${workouts:csv},fitbit",
+        "hide": 0,
+        "current": {},
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "custom",
+        "name": "vo2_from",
+        "label": "VO₂ max from",
+        "description": "The source of VO₂ max.",
+        "query": "${vo2s:csv},garmin",
+        "hide": 0,
+        "current": {},
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "custom",
+        "name": "stress_from",
+        "label": "Stress from",
+        "description": "The source of the time in each stress zone.",
+        "query": "${stresses:csv}",
         "hide": 0,
         "current": {},
         "options": [],
@@ -377,10 +445,10 @@
       "type": "stat",
       "title": "VO₂ max",
       "id": 3,
-      "description": "The watch's latest VO₂ max estimate (ml/kg/min, running).",
+      "description": "The latest VO₂ max estimate (ml/kg/min), from the source picked in VO₂ max from: a watch's running VO₂ max, or WHOOP's weekly one (its privacy export).",
       "datasource": {
-        "type": "influxdb",
-        "uid": "${garmin}"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "gridPos": {
         "x": 8,
@@ -432,8 +500,19 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT last(\"VO2_max_value\") FROM \"VO2_Max\" WHERE $timeFilter",
+          "query": "SELECT last(\"VO2_max_value\") FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND $timeFilter",
           "alias": "garmin"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "query": "SELECT last(\"vo2_max\") FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND $timeFilter GROUP BY \"source\"",
+          "alias": "$tag_source"
         }
       ]
     },
@@ -1357,10 +1436,10 @@
       "type": "timeseries",
       "title": "VO₂ max",
       "id": 13,
-      "description": "The watch's VO₂ max estimates (ml/kg/min), running and cycling (dashed).",
+      "description": "VO₂ max estimates (ml/kg/min): the watch's, running and cycling (dashed), and WHOOP's weekly one (its privacy export, up to the day it was asked for).",
       "datasource": {
-        "type": "influxdb",
-        "uid": "${garmin}"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "gridPos": {
         "x": 12,
@@ -1405,6 +1484,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#d95926"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*whoop$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9085e9"
                 }
               }
             ]
@@ -1477,6 +1571,17 @@
           "resultFormat": "time_series",
           "query": "SELECT last(\"VO2_max_value_cycling\") FROM \"VO2_Max\" WHERE 'garmin' =~ /^${source:regex}$/ AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
           "alias": "cycling · garmin"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "query": "SELECT last(\"vo2_max\") FROM \"vo2_max\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND $timeFilter GROUP BY time(1d), \"source\" fill(none) tz('$tz')",
+          "alias": "$tag_source"
         }
       ]
     },
@@ -2438,6 +2543,248 @@
         }
       },
       "description": "Each workout's strain, one colour per sport, from the sources that score it."
+    },
+    {
+      "type": "row",
+      "title": "Heart rate and stress",
+      "id": 30,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Heart rate through the day",
+      "id": 31,
+      "description": "The heart rate a device records all day (BodyStats heart_rate: WHOOP's minute heart rate, from its privacy export), averaged over each point's interval: zoom to a day for each minute. Gaps over 30 min (the device off) are left blank.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${body}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 24,
+        "h": 8
+      },
+      "interval": "1m",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bpm",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "pointSize": 5,
+            "lineInterpolation": "linear",
+            "spanNulls": false,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "insertNulls": 1800000
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*garmin$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*whoop$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9085e9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*fitbit$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d55181"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "query": "SELECT mean(\"hr_bpm\") FROM \"heart_rate\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND $timeFilter GROUP BY time($__interval), \"source\" fill(none)",
+          "alias": "$tag_source"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Time in each stress zone, per day · ${stress_from}",
+      "id": 32,
+      "description": "Hours of each physiological day (one cycle, from sleep onset to the next) in WHOOP's high, medium and low stress zones, from the source picked in Stress from (WHOOP's privacy export). A cycle is drawn at its start, usually the evening before the day it is named after.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${body}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 73,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: h",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "showPoints": "never",
+            "pointSize": 5,
+            "lineInterpolation": "linear",
+            "spanNulls": true,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "barAlignment": 0
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Low"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#86b6ef"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Medium"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#2a78d6"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "High"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#104281"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "query": "SELECT \"high_s\" / 3600 AS \"High\", \"medium_s\" / 3600 AS \"Medium\", \"low_s\" / 3600 AS \"Low\" FROM \"stress\" WHERE \"source\" = '${stress_from}' AND \"user\" = '$user' AND \"scope\" = 'day' AND $timeFilter",
+          "alias": "$col"
+        }
+      ]
     }
   ]
 }

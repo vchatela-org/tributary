@@ -112,6 +112,39 @@ def test_tonight_needs_the_last_nights_debt_and_the_usual_efficiency():
     assert plan.debt == pytest.approx(wm.debt_s(C, rows[-1].need, 6 * 3600, rows[-1].score))
 
 
+def test_the_time_to_fall_asleep_is_whoops_own_when_the_nights_have_it():
+    """WHOOP's privacy export gives each night's latency; the API's nights (after
+    the export's date) have none, and count for nothing rather than for 0."""
+    nights = [night(d) for d in range(2, 8)]
+    for n, latency in zip(nights, (300.0, None, 600.0, 120.0, None, None)):
+        n.latency = latency
+    rows = wm.apply(nights, {}, C, 27000)
+    assert wm.tonight(rows, C, None).latency == pytest.approx(300.0)
+    for n in nights:
+        n.latency = None
+    assert wm.tonight(wm.apply(nights, {}, C, 27000), C, None).latency == 0.0
+
+
+def test_the_planner_bedtime_is_set_against_whoops_optimal_sleep_times():
+    """For a night WHOOP gave optimal sleep times, the model plans a bedtime for the
+    same wake-up from the nights before it: need ÷ their median efficiency, less
+    their median time to fall asleep."""
+    nights = [night(d, asleep_h=6.0, in_bed_h=8.0) for d in range(2, 7)]
+    for n in nights:
+        n.latency = 420.0
+    last = nights[-1]
+    last.optimal = (last.start - 1800, last.end)
+    rows = wm.apply(nights, {}, C, 27000)
+    assert all(r.bed_by is None for r in rows[:-1])
+    expected = last.end - rows[-1].need * 100 / 75.0 - 420.0
+    assert rows[-1].bed_by == pytest.approx(expected)
+    # Before any night, the planner's defaults: 90 % efficient, asleep at once.
+    first = night(2)
+    first.optimal = (first.start, first.end)
+    alone = wm.apply([first], {}, C, 27000)[0]
+    assert alone.bed_by == pytest.approx(first.end - alone.need * 100 / 90.0)
+
+
 def test_a_night_with_too_little_sleep_or_an_early_end_looks_cut_short():
     usual = [night(d, asleep_h=7.5, in_bed_h=8.0) for d in range(2, 9)]   # 23:00 to 07:00
     assert not wm.cut_short(night(9, asleep_h=7.0, in_bed_h=8.0), usual, PARIS)
@@ -265,6 +298,30 @@ def test_a_later_run_starts_from_the_cursor_minus_the_lookback(model):
     written = [p for p in result.points if p.measurement is wm.MODEL and p.tags["input"] == "whoop"]
     assert len(written) == 8  # the last 7 days and the night on the cursor
     assert not any(s.startswith("SELECT first(") for _db, s in store.statements)
+
+
+def test_whoops_latency_and_optimal_sleep_times_are_read_when_its_export_gave_them(model):
+    connector, store = model
+    # The export reaches the first nights only, as a privacy export taken weeks ago.
+    for r in store.whoop[:6]:
+        r.update({"latency_s": 240, "optimal_start": r["start"] - 900, "optimal_end": r["time"]})
+    result = connector.sync(None)
+    assert any('"latency_s", "optimal_start", "optimal_end"' in s for db, s in store.statements if db == "SleepStats")
+    whoop = sorted((p for p in result.points if p.measurement is wm.MODEL and p.tags["input"] == "whoop"),
+                   key=lambda p: p.time)
+    exported, after = whoop[:6], whoop[6:]
+    assert all(p.fields["latency_s"] == 240 for p in exported)
+    assert all("latency_s" not in p.fields and "bed_by_s" not in p.fields for p in after)
+    for p in exported:
+        f, optimal_start = p.fields, p.fields["bed_by_s"] - p.fields["bed_by_vs_app_s"]
+        assert f["bed_by_s"] < int(p.time.timestamp()) and optimal_start == pytest.approx(
+            next(r["start"] - 900 for r in store.whoop if r["time"] == int(p.time.timestamp())), abs=1)
+    plan = next(p for p in result.points if p.measurement is wm.TONIGHT and p.tags["input"] == "whoop")
+    assert plan.fields["latency_s"] == 240  # the nights that say, among the last 14
+    # Fitbit keeps its own minutes to fall asleep, and gets no comparison.
+    fitbit = [p for p in result.points if p.measurement is wm.MODEL and p.tags["input"] == "fitbit"]
+    assert all(p.fields["latency_s"] == 300 and "bed_by_s" not in p.fields for p in fitbit)
+    assert encode(result.points, "whoop_model", "someone")["SleepStats"]
 
 
 def test_an_unknown_input_is_an_error(model, monkeypatch):

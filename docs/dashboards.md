@@ -33,6 +33,11 @@ to or takes off an estimated WHOOP Age.
 - **WHOOP Age, estimated:** the chronological age plus the nine age impacts
   of the last 6 months; the years younger, the same sum on the 30-day
   averages, and the years younger day by day over the time range.
+- **WHOOP Age, as WHOOP gives it:** WHOOP's own WHOOP Age and pace of aging,
+  the last ones in the time range and week by week, from the source picked in
+  *WHOOP Age from* (`BodyStats..healthspan`, in WHOOP's privacy export only:
+  nothing after the day it was asked for); and the estimate less WHOOP's, to
+  see how far the model is from the app.
 - **Sleep:** sleep consistency, hours of sleep.
 - **Strain:** time in heart-rate zones 1-3 and 4-5 per week, strength
   activity time per week, steps per day.
@@ -54,8 +59,9 @@ with `k` fitted on screenshots of the app. WHOOP's own slopes depend on age
 and sex: read the years as an estimate, the bars and the bands as WHOOP's. The
 constants, scales and bands are in
 [`scripts/build-healthspan-dashboard.py`](../scripts/build-healthspan-dashboard.py),
-which writes the JSON. VO₂ max is the watch's (garmin-grafana): WHOOP's own
-estimate is in no export, so a strap alone leaves it out of the sum. An
+which writes the JSON. VO₂ max is a watch's (garmin-grafana) or WHOOP's own
+weekly estimate (`BodyStats..vo2_max`): WHOOP's API has none, only its
+privacy export, so a strap without one leaves VO₂ max out of the sum. An
 indicator with no data counts as 0 years.
 
 WHOOP Age and the chronological age need the *Birth date* variable
@@ -72,15 +78,15 @@ dashed lines.
 
 Each value reads the source picked for it: *Sleep from* (consistency, hours
 of sleep), *Workouts from* (zones, strength), *Activity from* (steps),
-*Resting HR from*, *Weight from* (lean body mass), and *HRV from* for the
-markers below. Strength is the `strength` category (WHOOP's weightlifting,
+*Resting HR from*, *Weight from* (lean body mass), *VO₂ max from*, and
+*HRV from* for the markers below; WHOOP's own WHOOP Age, *WHOOP Age from*. Strength is the `strength` category (WHOOP's weightlifting,
 powerlifting, functional fitness; MyFitnessPal's), or Garmin's
 `strength_training`. Reads:
 - `GarminStats` (garmin-grafana): `SleepSummary`, `DailyStats`, `VO2_Max`,
   `ActivitySummary`, `BodyComposition`;
 - `SleepStats`: `sleep_session`;
 - `BodyStats`: `body_composition`, `exercise`, `daily_activity`,
-  `medication`;
+  `medication`, `vo2_max`, `healthspan`;
 - `FitbitHealthStats` (fitbit-fetch): `Sleep Summary`, `Total Steps`,
   `RestingHR`, and below `HRV`.
 
@@ -99,7 +105,9 @@ same point.
 - **Every night:** time asleep per night, one colour per source, against a
   7-hour line; the picked source's stages per night (deep, light, REM,
   awake); sleep score; deep and REM averages; time awake per source; the
-  share of deep, light and REM per source.
+  share of deep, light and REM per source; the time to fall asleep, from the
+  sources that record it (WHOOP's privacy export: Garmin has none, and
+  Fitbit's is always 0 in Google Health mode).
 - **Overnight:** resting heart rate (Sleep as Android's lowest heart rate of
   the night, as the app records no resting value), HRV, blood oxygen,
   breathing rate, recovery score and skin temperature.
@@ -110,8 +118,10 @@ same point.
   per source (which device covers which years), and naps per week.
 - **One night in detail** (folded): the hypnogram and the heart rate through
   the night, from the sources that store them (`SleepStats`: `sleep_stage`,
-  `sleep_vitals`; `GarminStats..SleepIntraday`; `FitbitHealthStats..Sleep
-  Levels`). Zoom the range to a night.
+  `sleep_vitals`; `BodyStats..heart_rate`; `GarminStats..SleepIntraday`;
+  `FitbitHealthStats..Sleep Levels`). WHOOP's stages and minute heart rate
+  come from its privacy export, up to the day it was asked for. Zoom the
+  range to a night.
 
 Fitbit has no clock times: its bedtime and wake-up tiles stay empty when it is
 picked.
@@ -124,15 +134,16 @@ Variables: user, sources, *Sleep from*, *Sleep score from*.
 
 How much you move and train, every source side by side. Reads `GarminStats`
 (`DailyStats`, `ActivitySummary`, `VO2_Max`), `BodyStats` (`daily_activity`,
-`exercise`) and `FitbitHealthStats` (`Total Steps`, `calories`,
-`Activity Records`).
+`exercise`, `vo2_max`, `heart_rate`, `stress`) and `FitbitHealthStats`
+(`Total Steps`, `calories`, `Activity Records`).
 - **Tiles**, devices listed first: steps per day from *Activity from*;
-  intensity minutes per week and VO₂ max (`garmin`); workouts, training hours
-  per week and days with a workout from *Workouts from*.
+  intensity minutes per week (`garmin`); VO₂ max from *VO₂ max from*;
+  workouts, training hours per week and days with a workout from *Workouts
+  from*.
 - **Per day:** steps, strain, calories burned, each source as points and a
   7-day average.
-- **Per week:** intensity minutes against the 150-minute guideline; VO₂ max,
-  running and cycling.
+- **Per week:** intensity minutes against the 150-minute guideline; VO₂ max:
+  a watch's running and cycling, WHOOP's weekly one.
 - **Workouts per week, one line per source:** time, count and calories; a
   workout that two apps received is in both lines.
 - **Heart-rate zones:** time per zone, from the source picked in *Workouts
@@ -141,13 +152,18 @@ How much you move and train, every source side by side. Reads `GarminStats`
   sport it names: workouts per week, a table per sport (duration, strain,
   calories, heart rate), the share of time in each heart-rate zone, the
   strain of each workout.
+- **Heart rate and stress:** the heart rate through the day, per source
+  (WHOOP's minute heart rate); the hours of each day (WHOOP's cycle) in its
+  high, medium and low stress zones, from the source picked in *Stress
+  from*. Both from WHOOP's privacy export, up to the day it was asked for.
 
 Fitbit feeds steps, calories and workouts (time, calories, average heart
 rate, sport names). Its heart-rate zones are daily totals rather than per
 workout and it has no strain, so the workout-zone and strain panels leave it
 out.
 
-Variables: user, sources, *Activity from*, *Workouts from*.
+Variables: user, sources, *Activity from*, *Workouts from*, *VO₂ max from*,
+*Stress from*.
 
 ![The Activity and fitness dashboard with demo data: tiles, steps per day from a watch and a strap, strain and calories burned per day](screenshots/grafana-activity-light.png)
 
@@ -298,8 +314,10 @@ writes them.
   strain so far, the need at strain 12, the efficiency and the time to fall
   asleep.
 - **The scores:** recovery, day strain, sleep need, the debt carried, sleep
-  performance and consistency, one line per device in its source's colour,
-  and the app's own value dashed in grey.
+  performance and consistency, the time to fall asleep, one line per device
+  in its source's colour, and the app's own value dashed in grey; and, for
+  the nights WHOOP gave optimal sleep times (its privacy export), the
+  model's bedtime for the same wake-up less WHOOP's.
 
 The models are reverse-engineered: close to the app, not the app (how close:
 the connector's page). Variables: goal, wake-up at, in bed at, time zone, user, devices, and the
