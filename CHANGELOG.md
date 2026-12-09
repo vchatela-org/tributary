@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/vchatela-org/tributary/compare/v0.39.1...v0.40.0) (2026-12-09)
+
+
+### Features
+
+* draw WHOOP's privacy-export series and use its sleep latency in the WHOOP models ([#180](https://github.com/vchatela-org/tributary/issues/180)) ([cf8bfe6](https://github.com/vchatela-org/tributary/commit/cf8bfe6ed49f745a0612d69b9aca7f72a2bc7543))
+
 ## [0.39.1](https://github.com/vchatela-org/tributary/compare/v0.39.0...v0.39.1) (2026-12-08)
 
 
