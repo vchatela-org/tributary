@@ -16,6 +16,9 @@ colours in five bands (orange adds years, grey is about 0, green takes them
 off), read off the same screenshots.
 
 Every value reads the source picked for it (docs/dashboards-design.md, rule 3).
+Beside the estimate, WHOOP's own WHOOP Age and pace of aging, when a source
+writes them (BodyStats..healthspan: WHOOP's privacy export), and the gap between
+the two.
 The panels of the last row, "Other markers, every source", are kept from the
 JSON as they are: edit them there. Everything else is written here: edit a
 constant, run `python3 scripts/build-healthspan-dashboard.py`, commit both
@@ -182,11 +185,16 @@ INDICATORS = [
               "benefit; -0.6 year per 5,000 above."),
     dict(key="vo2", section="Fitness", title="VO₂ max", unit="none", decimals=1,
          scale=(15, 70), bands=[(None, O2), (26, O1), (42.5, G1), (59, G2)], k=-0.295, target=44,
-         sources=[("GarminStats", 'mean("VO2_max_value") FROM "VO2_Max" WHERE true',
-                   'moving_average(mean("VO2_max_value"), {n}) FROM "VO2_Max" WHERE true', "previous")],
-         note="The watch's running VO₂ max in ml/kg/min (garmin-grafana): WHOOP's own estimate is "
-              "in no export, so a strap alone leaves this one out of WHOOP Age. 0 years at 44, "
-              "-0.30 year per point above."),
+         sources=[("BodyStats", 'mean("vo2_max") FROM "vo2_max" WHERE "source" = \'${vo2_from}\' '
+                   'AND "user" = \'$user\'',
+                   'moving_average(mean("vo2_max"), {n}) FROM "vo2_max" WHERE "source" = \'${vo2_from}\' '
+                   'AND "user" = \'$user\'', "previous"),
+                  ("GarminStats", 'mean("VO2_max_value") FROM "VO2_Max" WHERE \'garmin\' = \'${vo2_from}\'',
+                   'moving_average(mean("VO2_max_value"), {n}) FROM "VO2_Max" '
+                   'WHERE \'garmin\' = \'${vo2_from}\'', "previous")],
+         note="VO₂ max in ml/kg/min: a watch's running estimate (garmin-grafana), or WHOOP's weekly one "
+              "(vo2_max, in its privacy export only: from the API alone, a strap leaves this one out of "
+              "WHOOP Age). 0 years at 44, -0.30 year per point above."),
     dict(key="rhr", section="Fitness", title="Resting heart rate", unit="suffix: bpm", decimals=0,
          scale=(40, 80), bands=[(None, G2), (52, G1), (60, O1), (72, O2)], k=0.114, target=60,
          sources=[("SleepStats", 'mean("resting_hr") ' + night("rhr_from"),
@@ -217,6 +225,9 @@ INDICATORS = [
 # first band starts below any age impact.
 YEARS_BANDS = [(None, "transparent"), (-1000, G2), (-1, G1), (-0.05, N), (0.05, O1), (1, O2)]
 YOUNGER_BANDS = [(None, "transparent"), (-1000, O2), (-1, O1), (-0.05, N), (0.05, G1), (1, G2)]
+
+# WHOOP's own WHOOP Age and pace of aging (BodyStats..healthspan), one source.
+REPORTED = 'FROM "healthspan" WHERE "source" = \'${age_from}\' AND "user" = \'$user\''
 
 MODEL = ("Each age impact is a straight line through WHOOP's guideline for its indicator, with a "
          "slope fitted on screenshots of the app; WHOOP's own slopes depend on age and sex, so "
@@ -396,8 +407,8 @@ def build(existing):
     t6, n6, _ = impacts(six, "")
     add(stat("Years younger",
              "Minus the sum of the nine age impacts of the last 6 months: how far WHOOP Age sits below "
-             "the chronological age. An indicator with no source picked (VO₂ max without a watch) "
-             "counts as 0. " + MODEL,
+             "the chronological age. An indicator with no source picked (VO₂ max with neither a watch nor "
+             "WHOOP's privacy export) counts as 0. " + MODEL,
              t6, [JOIN] + total(n6, "Years younger", times=-1) + [keep("Years younger")],
              "none", 1, YOUNGER_BANDS, color_mode="background"), 5, y, 5, 4)
     add(stat("Chronological age",
@@ -439,6 +450,60 @@ def build(existing):
     }, 10, y, 14, 8)
     y += 8
 
+    # WHOOP's own numbers, when a source writes them (its privacy export): the
+    # estimate's 6-month WHOOP Age against the last one WHOOP gave in the range.
+    row("WHOOP Age, as WHOOP gives it", y)
+    y += 1
+    add(stat("WHOOP Age, from WHOOP",
+             "The last WHOOP Age WHOOP gave in the time range (weekly, in its privacy export: the export "
+             "stops on the day it was asked for), from the source picked in WHOOP Age from. Empty when no "
+             "source writes one.",
+             [target("A", "BodyStats", f'SELECT last("whoop_age") {REPORTED} AND $timeFilter', "WHOOP Age")],
+             [], "none", 1, [(None, "text")]), 0, y, 5, 4)
+    t6, n6, ref = impacts(six, "")
+    add(stat("Estimate − WHOOP's",
+             "The estimated WHOOP Age (6 months, above) less the last one WHOOP gave in the time range: "
+             "above 0 the estimate is older. End the time range on the week of WHOOP's last value to "
+             "compare the same weeks. " + MODEL,
+             t6 + [target(next(ref), "SleepStats", age_sql(), "age"),
+                   target(next(ref), "BodyStats",
+                          f'SELECT sum("a") FROM (SELECT last("whoop_age") AS "a" {REPORTED} AND $timeFilter)',
+                          "WHOOP's")],
+             [JOIN] + total(n6, "impacts") + [binary("age", "+", "impacts", "estimate"),
+                                              binary("estimate", "-", "WHOOP's", "Estimate − WHOOP's"),
+                                              keep("Estimate − WHOOP's")],
+             "suffix: years", 1, [(None, "text")]), 5, y, 5, 4)
+    add(stat("Pace of aging, from WHOOP",
+             "The last pace of aging WHOOP gave in the time range: years of WHOOP Age per year lived, "
+             "over WHOOP's own recent window (below 1, aging slower).",
+             [target("A", "BodyStats", f'SELECT last("pace_of_aging") {REPORTED} AND $timeFilter',
+                     "Pace of aging")],
+             [], "suffix: ×", 2, [(None, "text")]), 0, y + 4, 10, 4)
+    add({
+        "type": "timeseries", "title": "WHOOP Age and pace of aging, from WHOOP",
+        "description": "WHOOP's own weekly WHOOP Age (solid, left axis) and pace of aging (dashed, right "
+                       "axis), from the source picked in WHOOP Age from. Nothing after the day its export "
+                       "was asked for.",
+        "datasource": DS["BodyStats"],
+        "targets": [target("A", "BodyStats", f'SELECT mean("whoop_age") {REPORTED} AND $timeFilter '
+                                             "GROUP BY time(1d) fill(none) tz('$tz')", "WHOOP Age"),
+                    target("B", "BodyStats", f'SELECT mean("pace_of_aging") {REPORTED} AND $timeFilter '
+                                             "GROUP BY time(1d) fill(none) tz('$tz')", "pace of aging")],
+        "fieldConfig": {
+            "defaults": {"unit": "suffix: years", "decimals": 1, "color": {"mode": "fixed", "fixedColor": "text"},
+                         "custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 0, "showPoints": "always",
+                                    "pointSize": 4, "spanNulls": True}},
+            "overrides": [{"matcher": {"id": "byName", "options": "pace of aging"},
+                           "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [6, 4]}},
+                                          {"id": "custom.lineWidth", "value": 1},
+                                          {"id": "custom.axisPlacement", "value": "right"},
+                                          {"id": "unit", "value": "suffix: ×"},
+                                          {"id": "decimals", "value": 2}]}]},
+        "options": {"legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
+                    "tooltip": {"mode": "multi", "sort": "none"}},
+    }, 10, y, 14, 8)
+    y += 8
+
     section = None
     for ind in INDICATORS:
         if ind["section"] != section:
@@ -449,7 +514,7 @@ def build(existing):
         per_window = [(days, name, source) for days, name in WINDOWS for source in ind["sources"]]
         dbs = {source[0] for source in ind["sources"]}
         ds = MIXED if len(dbs) > 1 else DS[next(iter(dbs))]
-        picked = "" if ind["key"] == "vo2" else " From the source picked for it."
+        picked = " From the source picked for it."
         ref = refs()
         add({
             "type": "bargauge", "title": ind["title"],
@@ -518,6 +583,26 @@ def build(existing):
                               "label": "InfluxDB FitbitHealthStats", "query": "influxdb",
                               "regex": "/FitbitHealthStats/i", "hide": 0, "refresh": 1,
                               "current": {}, "options": [], "includeAll": False, "multi": False})
+    # VO₂ max and WHOOP's own WHOOP Age: a list of their sources, and a picker each.
+    # (Each inserted at the same place: the last one first.)
+    for name, label, measurement, what in (("ages", "WHOOP Age sources", "healthspan", "WHOOP Age"),
+                                           ("vo2s", "VO₂ max sources", "vo2_max", "VO₂ max")):
+        if not any(v["name"] == name for v in variables):
+            at = next(i for i, v in enumerate(variables) if v["name"] == "workouts") + 1
+            query = f'SHOW TAG VALUES FROM "{measurement}" WITH KEY = "source" WHERE "user" = \'$user\''
+            variables.insert(at, {"type": "query", "name": name, "label": label,
+                                  "description": f"Every source of {what} in BodyStats, for its picker.",
+                                  "datasource": DS["BodyStats"], "definition": query, "query": query,
+                                  "refresh": 1, "sort": 1, "hide": 2, "current": {"text": "All", "value": "$__all"},
+                                  "options": [], "multi": True, "includeAll": True})
+    for name, label, query, description in (
+            ("age_from", "WHOOP Age from", "${ages:csv}", "The source of WHOOP's own WHOOP Age and pace of aging."),
+            ("vo2_from", "VO₂ max from", "${vo2s:csv},garmin", "The source of VO₂ max.")):
+        if not any(v["name"] == name for v in variables):
+            at = next(i for i, v in enumerate(variables) if v["name"] == "weight_from") + 1
+            variables.insert(at, {"type": "custom", "name": name, "label": label, "description": description,
+                                  "query": query, "hide": 0, "current": {}, "options": [], "multi": False,
+                                  "includeAll": False})
     if not any(v["name"] == "birth" for v in variables):
         at = next(i for i, v in enumerate(variables) if v["name"] == "tz") + 1
         variables.insert(at, {"name": "birth", "label": "Birth date", "type": "textbox", "query": "",
@@ -528,7 +613,8 @@ def build(existing):
     return {
         **{k: v for k, v in existing.items() if k not in ("panels", "templating")},
         "description": "WHOOP's Healthspan screen for any source: nine indicators of sleep, strain and "
-                       "fitness on WHOOP's scales and colours, their age impacts and an estimated WHOOP Age. "
+                       "fitness on WHOOP's scales and colours, their age impacts and an estimated WHOOP Age, next to "
+                       "WHOOP's own when a source writes it. "
                        "Below, collapsed, the other long-run markers from every source. " + MODEL,
         "time": {"from": "now-1y", "to": "now"},
         "templating": {"list": variables},

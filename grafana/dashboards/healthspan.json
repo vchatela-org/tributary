@@ -1,7 +1,7 @@
 {
   "uid": "tributary-healthspan",
   "title": "Healthspan",
-  "description": "WHOOP's Healthspan screen for any source: nine indicators of sleep, strain and fitness on WHOOP's scales and colours, their age impacts and an estimated WHOOP Age. Below, collapsed, the other long-run markers from every source. Each age impact is a straight line through WHOOP's guideline for its indicator, with a slope fitted on screenshots of the app; WHOOP's own slopes depend on age and sex, so read the years as an estimate.",
+  "description": "WHOOP's Healthspan screen for any source: nine indicators of sleep, strain and fitness on WHOOP's scales and colours, their age impacts and an estimated WHOOP Age, next to WHOOP's own when a source writes it. Below, collapsed, the other long-run markers from every source. Each age impact is a straight line through WHOOP's guideline for its indicator, with a slope fitted on screenshots of the app; WHOOP's own slopes depend on age and sex, so read the years as an estimate.",
   "tags": [
     "tributary",
     "health",
@@ -296,6 +296,50 @@
         "regex": "/^(?!(?:${days:pipe})$).*$/"
       },
       {
+        "type": "query",
+        "name": "vo2s",
+        "label": "VO₂ max sources",
+        "description": "Every source of VO₂ max in BodyStats, for its picker.",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${body}"
+        },
+        "definition": "SHOW TAG VALUES FROM \"vo2_max\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "query": "SHOW TAG VALUES FROM \"vo2_max\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "multi": true,
+        "includeAll": true
+      },
+      {
+        "type": "query",
+        "name": "ages",
+        "label": "WHOOP Age sources",
+        "description": "Every source of WHOOP Age in BodyStats, for its picker.",
+        "datasource": {
+          "type": "influxdb",
+          "uid": "${body}"
+        },
+        "definition": "SHOW TAG VALUES FROM \"healthspan\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "query": "SHOW TAG VALUES FROM \"healthspan\" WITH KEY = \"source\" WHERE \"user\" = '$user'",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [],
+        "multi": true,
+        "includeAll": true
+      },
+      {
         "type": "custom",
         "name": "rhr_from",
         "label": "Resting HR from",
@@ -361,6 +405,30 @@
         "label": "Weight from",
         "description": "The source of the weight and body fat tiles.",
         "query": "${rated:csv},${scales:csv},garmin",
+        "hide": 0,
+        "current": {},
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "custom",
+        "name": "vo2_from",
+        "label": "VO₂ max from",
+        "description": "The source of VO₂ max.",
+        "query": "${vo2s:csv},garmin",
+        "hide": 0,
+        "current": {},
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "type": "custom",
+        "name": "age_from",
+        "label": "WHOOP Age from",
+        "description": "The source of WHOOP's own WHOOP Age and pace of aging.",
+        "query": "${ages:csv}",
         "hide": 0,
         "current": {},
         "options": [],
@@ -539,15 +607,26 @@
           "refId": "N",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"vo2_max\") - 44) * -0.295 AS \"y\" FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "vo2"
         },
         {
           "refId": "O",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "vo2"
+        },
+        {
+          "refId": "P",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -558,7 +637,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "P",
+          "refId": "Q",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -569,7 +648,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "Q",
+          "refId": "R",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -580,7 +659,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "R",
+          "refId": "S",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -591,7 +670,7 @@
           "alias": "lbm"
         },
         {
-          "refId": "S",
+          "refId": "T",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -602,7 +681,7 @@
           "alias": "lbm"
         },
         {
-          "refId": "T",
+          "refId": "U",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -723,7 +802,7 @@
     {
       "type": "stat",
       "title": "Years younger",
-      "description": "Minus the sum of the nine age impacts of the last 6 months: how far WHOOP Age sits below the chronological age. An indicator with no source picked (VO₂ max without a watch) counts as 0. Each age impact is a straight line through WHOOP's guideline for its indicator, with a slope fitted on screenshots of the app; WHOOP's own slopes depend on age and sex, so read the years as an estimate.",
+      "description": "Minus the sum of the nine age impacts of the last 6 months: how far WHOOP Age sits below the chronological age. An indicator with no source picked (VO₂ max with neither a watch nor WHOOP's privacy export) counts as 0. Each age impact is a straight line through WHOOP's guideline for its indicator, with a slope fitted on screenshots of the app; WHOOP's own slopes depend on age and sex, so read the years as an estimate.",
       "datasource": {
         "type": "datasource",
         "uid": "-- Mixed --"
@@ -876,15 +955,26 @@
           "refId": "N",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"vo2_max\") - 44) * -0.295 AS \"y\" FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "vo2"
         },
         {
           "refId": "O",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "vo2"
+        },
+        {
+          "refId": "P",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -895,7 +985,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "P",
+          "refId": "Q",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -906,7 +996,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "Q",
+          "refId": "R",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -917,7 +1007,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "R",
+          "refId": "S",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -928,7 +1018,7 @@
           "alias": "lbm"
         },
         {
-          "refId": "S",
+          "refId": "T",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1284,15 +1374,26 @@
           "refId": "N",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 30d AND time <= ${__to}ms)",
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"vo2_max\") - 44) * -0.295 AS \"y\" FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 30d AND time <= ${__to}ms)",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "vo2"
         },
         {
           "refId": "O",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 30d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "vo2"
+        },
+        {
+          "refId": "P",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -1303,7 +1404,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "P",
+          "refId": "Q",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1314,7 +1415,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "Q",
+          "refId": "R",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -1325,7 +1426,7 @@
           "alias": "rhr"
         },
         {
-          "refId": "R",
+          "refId": "S",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1336,7 +1437,7 @@
           "alias": "lbm"
         },
         {
-          "refId": "S",
+          "refId": "T",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1347,7 +1448,7 @@
           "alias": "lbm"
         },
         {
-          "refId": "T",
+          "refId": "U",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -1621,15 +1722,26 @@
           "refId": "N",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT (moving_average(mean(\"VO2_max_value\"), 182) - 44) * -0.295 FROM \"VO2_Max\" WHERE true AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"vo2_max\"), 182) - 44) * -0.295 FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months vo2"
         },
         {
           "refId": "O",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT (moving_average(mean(\"VO2_max_value\"), 182) - 44) * -0.295 FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "6 months vo2"
+        },
+        {
+          "refId": "P",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -1640,7 +1752,7 @@
           "alias": "6 months rhr"
         },
         {
-          "refId": "P",
+          "refId": "Q",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1651,7 +1763,7 @@
           "alias": "6 months rhr"
         },
         {
-          "refId": "Q",
+          "refId": "R",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -1662,7 +1774,7 @@
           "alias": "6 months rhr"
         },
         {
-          "refId": "R",
+          "refId": "S",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1673,7 +1785,7 @@
           "alias": "6 months lbm"
         },
         {
-          "refId": "S",
+          "refId": "T",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1684,7 +1796,7 @@
           "alias": "6 months lbm"
         },
         {
-          "refId": "T",
+          "refId": "U",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -1695,7 +1807,7 @@
           "alias": "30 days consistency"
         },
         {
-          "refId": "U",
+          "refId": "V",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -1706,7 +1818,7 @@
           "alias": "30 days sleep"
         },
         {
-          "refId": "V",
+          "refId": "W",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1717,7 +1829,7 @@
           "alias": "30 days sleep"
         },
         {
-          "refId": "W",
+          "refId": "X",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -1728,7 +1840,7 @@
           "alias": "30 days sleep"
         },
         {
-          "refId": "X",
+          "refId": "Y",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1739,7 +1851,7 @@
           "alias": "30 days zones13"
         },
         {
-          "refId": "Y",
+          "refId": "Z",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1750,7 +1862,7 @@
           "alias": "30 days zones13"
         },
         {
-          "refId": "Z",
+          "refId": "AA",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1761,7 +1873,7 @@
           "alias": "30 days zones45"
         },
         {
-          "refId": "AA",
+          "refId": "AB",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1772,7 +1884,7 @@
           "alias": "30 days zones45"
         },
         {
-          "refId": "AB",
+          "refId": "AC",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1783,7 +1895,7 @@
           "alias": "30 days strength"
         },
         {
-          "refId": "AC",
+          "refId": "AD",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1794,7 +1906,7 @@
           "alias": "30 days strength"
         },
         {
-          "refId": "AD",
+          "refId": "AE",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1805,7 +1917,7 @@
           "alias": "30 days steps"
         },
         {
-          "refId": "AE",
+          "refId": "AF",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1816,7 +1928,7 @@
           "alias": "30 days steps"
         },
         {
-          "refId": "AF",
+          "refId": "AG",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -1827,18 +1939,29 @@
           "alias": "30 days steps"
         },
         {
-          "refId": "AG",
+          "refId": "AH",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT (moving_average(mean(\"VO2_max_value\"), 30) - 44) * -0.295 FROM \"VO2_Max\" WHERE true AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"vo2_max\"), 30) - 44) * -0.295 FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days vo2"
         },
         {
-          "refId": "AH",
+          "refId": "AI",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT (moving_average(mean(\"VO2_max_value\"), 30) - 44) * -0.295 FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "30 days vo2"
+        },
+        {
+          "refId": "AJ",
           "datasource": {
             "type": "influxdb",
             "uid": "${sleep}"
@@ -1849,7 +1972,7 @@
           "alias": "30 days rhr"
         },
         {
-          "refId": "AI",
+          "refId": "AK",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -1860,7 +1983,7 @@
           "alias": "30 days rhr"
         },
         {
-          "refId": "AJ",
+          "refId": "AL",
           "datasource": {
             "type": "influxdb",
             "uid": "${fitbit}"
@@ -1871,7 +1994,7 @@
           "alias": "30 days rhr"
         },
         {
-          "refId": "AK",
+          "refId": "AM",
           "datasource": {
             "type": "influxdb",
             "uid": "${body}"
@@ -1882,7 +2005,7 @@
           "alias": "30 days lbm"
         },
         {
-          "refId": "AL",
+          "refId": "AN",
           "datasource": {
             "type": "influxdb",
             "uid": "${garmin}"
@@ -2084,7 +2207,7 @@
     },
     {
       "type": "row",
-      "title": "Sleep",
+      "title": "WHOOP Age, as WHOOP gives it",
       "collapsed": false,
       "panels": [],
       "id": 7,
@@ -2093,6 +2216,636 @@
         "w": 24,
         "x": 0,
         "y": 9
+      }
+    },
+    {
+      "type": "stat",
+      "title": "WHOOP Age, from WHOOP",
+      "description": "The last WHOOP Age WHOOP gave in the time range (weekly, in its privacy export: the export stops on the day it was asked for), from the source picked in WHOOP Age from. Empty when no source writes one.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${body}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT last(\"whoop_age\") FROM \"healthspan\" WHERE \"source\" = '${age_from}' AND \"user\" = '$user' AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "WHOOP Age"
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 8,
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 10
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Estimate − WHOOP's",
+      "description": "The estimated WHOOP Age (6 months, above) less the last one WHOOP gave in the time range: above 0 the estimate is older. End the time range on the week of WHOOP's last value to compare the same weeks. Each age impact is a straight line through WHOOP's guideline for its indicator, with a slope fitted on screenshots of the app; WHOOP's own slopes depend on age and sex, so read the years as an estimate.",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${sleep}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"consistency_pct\") - 70) * -0.172 AS \"y\" FROM \"sleep_session\" WHERE \"source\" = '${sleep_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "consistency"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${sleep}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"asleep_s\") / 3600 - 7) * -0.283 AS \"y\" FROM \"sleep_session\" WHERE \"source\" = '${sleep_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "sleep"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"sleepTimeSeconds\") / 3600 - 7) * -0.283 AS \"y\" FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${sleep_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "sleep"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${fitbit}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"minutesAsleep\") / 60 - 7) * -0.283 AS \"y\" FROM \"Sleep Summary\" WHERE \"isMainSleep\" =~ /^(True|true)$/ AND 'fitbit' = '${sleep_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "sleep"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (sum(\"z\") / 60 / (182 / 7) - 100) * -0.0068 AS \"y\" FROM (SELECT \"zone1_s\" + \"zone2_s\" + \"zone3_s\" AS \"z\" FROM \"exercise\" WHERE \"source\" = '${workouts_from}' AND \"user\" = '$user' AND \"category\" != 'adjustment' AND time > ${__to}ms - 182d AND time <= ${__to}ms) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "zones13"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (sum(\"z\") / 60 / (182 / 7) - 100) * -0.0068 AS \"y\" FROM (SELECT \"hrTimeInZone_1\" + \"hrTimeInZone_2\" + \"hrTimeInZone_3\" AS \"z\" FROM \"ActivitySummary\" WHERE 'garmin' = '${workouts_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "zones13"
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (sum(\"z\") / 60 / (182 / 7) - 10) * -0.00333333 AS \"y\" FROM (SELECT \"zone4_s\" + \"zone5_s\" AS \"z\" FROM \"exercise\" WHERE \"source\" = '${workouts_from}' AND \"user\" = '$user' AND \"category\" != 'adjustment' AND time > ${__to}ms - 182d AND time <= ${__to}ms) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "zones45"
+        },
+        {
+          "refId": "H",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (sum(\"z\") / 60 / (182 / 7) - 10) * -0.00333333 AS \"y\" FROM (SELECT \"hrTimeInZone_4\" + \"hrTimeInZone_5\" AS \"z\" FROM \"ActivitySummary\" WHERE 'garmin' = '${workouts_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "zones45"
+        },
+        {
+          "refId": "I",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (sum(\"d\") / 60 / (182 / 7) - 40) * -0.0166667 AS \"y\" FROM (SELECT \"duration_s\" AS \"d\" FROM \"exercise\" WHERE \"source\" = '${workouts_from}' AND \"user\" = '$user' AND \"category\" != 'adjustment' AND \"category\" = 'strength' AND time > ${__to}ms - 182d AND time <= ${__to}ms), (SELECT \"duration_s\" * 0 AS \"d\" FROM \"exercise\" WHERE \"source\" = '${workouts_from}' AND \"user\" = '$user' AND \"category\" != 'adjustment' AND time > ${__to}ms - 182d AND time <= ${__to}ms) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "strength"
+        },
+        {
+          "refId": "J",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (sum(\"d\") / 60 / (182 / 7) - 40) * -0.0166667 AS \"y\" FROM (SELECT \"elapsedDuration\" AS \"d\" FROM \"ActivitySummary\" WHERE 'garmin' = '${workouts_from}' AND \"activityType\" =~ /strength/ AND time > ${__to}ms - 182d AND time <= ${__to}ms), (SELECT \"elapsedDuration\" * 0 AS \"d\" FROM \"ActivitySummary\" WHERE 'garmin' = '${workouts_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "strength"
+        },
+        {
+          "refId": "K",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"steps\") - 8000) * -0.000123 AS \"y\" FROM \"daily_activity\" WHERE \"source\" = '${activity_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "steps"
+        },
+        {
+          "refId": "L",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"s\") - 8000) * -0.000123 AS \"y\" FROM (SELECT max(\"totalSteps\") AS \"s\" FROM \"DailyStats\" WHERE 'garmin' = '${activity_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms GROUP BY time(1d) fill(none) tz('$tz')) WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "steps"
+        },
+        {
+          "refId": "M",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${fitbit}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"value\") - 8000) * -0.000123 AS \"y\" FROM \"Total Steps\" WHERE 'fitbit' = '${activity_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "steps"
+        },
+        {
+          "refId": "N",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"vo2_max\") - 44) * -0.295 AS \"y\" FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "vo2"
+        },
+        {
+          "refId": "O",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "vo2"
+        },
+        {
+          "refId": "P",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${sleep}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"resting_hr\") - 60) * 0.114 AS \"y\" FROM \"sleep_session\" WHERE \"source\" = '${rhr_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "rhr"
+        },
+        {
+          "refId": "Q",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"restingHeartRate\") - 60) * 0.114 AS \"y\" FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${rhr_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "rhr"
+        },
+        {
+          "refId": "R",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${fitbit}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"value\") - 60) * 0.114 AS \"y\" FROM \"RestingHR\" WHERE 'fitbit' = '${rhr_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "rhr"
+        },
+        {
+          "refId": "S",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (100 - mean(\"body_fat_pct\") - 80) * -0.03 AS \"y\" FROM \"body_composition\" WHERE \"source\" = '${weight_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "lbm"
+        },
+        {
+          "refId": "T",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (100 - mean(\"bodyFat\") - 80) * -0.03 AS \"y\" FROM \"BodyComposition\" WHERE 'garmin' = '${weight_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "lbm"
+        },
+        {
+          "refId": "U",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${sleep}"
+          },
+          "query": "SELECT count(\"d\") / 365.25 FROM (SELECT max(\"asleep_s\") AS \"d\" FROM \"sleep_session\" WHERE time >= '${birth}' AND time <= ${__to}ms GROUP BY time(1d) fill(0) tz('$tz'))",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "age"
+        },
+        {
+          "refId": "V",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"a\") FROM (SELECT last(\"whoop_age\") AS \"a\" FROM \"healthspan\" WHERE \"source\" = '${age_from}' AND \"user\" = '$user' AND $timeFilter)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "WHOOP's"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "Time",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "reduceRow",
+            "reduce": {
+              "reducer": "sum",
+              "include": [
+                "consistency",
+                "sleep",
+                "zones13",
+                "zones45",
+                "strength",
+                "steps",
+                "vo2",
+                "rhr",
+                "lbm"
+              ]
+            },
+            "alias": "impacts",
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "age"
+                }
+              },
+              "operator": "+",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "impacts"
+                }
+              }
+            },
+            "alias": "estimate",
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "calculateField",
+          "options": {
+            "mode": "binary",
+            "binary": {
+              "left": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "estimate"
+                }
+              },
+              "operator": "-",
+              "right": {
+                "matcher": {
+                  "id": "byName",
+                  "options": "WHOOP's"
+                }
+              }
+            },
+            "alias": "Estimate − WHOOP's",
+            "replaceFields": false
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Estimate − WHOOP's"
+              ]
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: years",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 9,
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 5,
+        "y": 10
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Pace of aging, from WHOOP",
+      "description": "The last pace of aging WHOOP gave in the time range: years of WHOOP Age per year lived, over WHOOP's own recent window (below 1, aging slower).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${body}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT last(\"pace_of_aging\") FROM \"healthspan\" WHERE \"source\" = '${age_from}' AND \"user\" = '$user' AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "Pace of aging"
+        }
+      ],
+      "transformations": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: ×",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 10,
+      "gridPos": {
+        "h": 4,
+        "w": 10,
+        "x": 0,
+        "y": 14
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "WHOOP Age and pace of aging, from WHOOP",
+      "description": "WHOOP's own weekly WHOOP Age (solid, left axis) and pace of aging (dashed, right axis), from the source picked in WHOOP Age from. Nothing after the day its export was asked for.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${body}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT mean(\"whoop_age\") FROM \"healthspan\" WHERE \"source\" = '${age_from}' AND \"user\" = '$user' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "WHOOP Age"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT mean(\"pace_of_aging\") FROM \"healthspan\" WHERE \"source\" = '${age_from}' AND \"user\" = '$user' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "pace of aging"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: years",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pace of aging"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "unit",
+                "value": "suffix: ×"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 10,
+        "y": 10
+      }
+    },
+    {
+      "type": "row",
+      "title": "Sleep",
+      "collapsed": false,
+      "panels": [],
+      "id": 12,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
       }
     },
     {
@@ -2187,12 +2940,12 @@
           "placement": "bottom"
         }
       },
-      "id": 8,
+      "id": 13,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 10
+        "y": 19
       }
     },
     {
@@ -2203,12 +2956,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 70px) + 7px); font-size: 13px\"><div style=\"width: calc(50.00% - 4px); font-weight: 500\">40%</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;70%</div><div style=\"font-weight: 500\">100%</div></div>"
       },
-      "id": 9,
+      "id": 14,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 14
+        "y": 23
       }
     },
     {
@@ -2299,12 +3052,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 10,
+      "id": 15,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 10
+        "y": 19
       }
     },
     {
@@ -2417,12 +3170,12 @@
           "sort": "none"
         }
       },
-      "id": 11,
+      "id": 16,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 10
+        "y": 19
       }
     },
     {
@@ -2565,12 +3318,12 @@
           "placement": "bottom"
         }
       },
-      "id": 12,
+      "id": 17,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 16
+        "y": 25
       }
     },
     {
@@ -2581,12 +3334,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 80px) + 7px); font-size: 13px\"><div style=\"width: calc(66.67% - 4px); font-weight: 500\">5 h</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;7&nbsp;h</div><div style=\"font-weight: 500\">8 h</div></div>"
       },
-      "id": 13,
+      "id": 18,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 20
+        "y": 29
       }
     },
     {
@@ -2721,12 +3474,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 14,
+      "id": 19,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 16
+        "y": 25
       }
     },
     {
@@ -2887,12 +3640,12 @@
           "sort": "none"
         }
       },
-      "id": 15,
+      "id": 20,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 16
+        "y": 25
       }
     },
     {
@@ -2900,12 +3653,12 @@
       "title": "Strain",
       "collapsed": false,
       "panels": [],
-      "id": 16,
+      "id": 21,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 31
       }
     },
     {
@@ -3022,12 +3775,12 @@
           "placement": "bottom"
         }
       },
-      "id": 17,
+      "id": 22,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 23
+        "y": 32
       }
     },
     {
@@ -3038,12 +3791,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 100px) + 7px); font-size: 13px\"><div style=\"width: calc(55.56% - 4px); font-weight: 500\">0 min</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;100&nbsp;min</div><div style=\"font-weight: 500\">180 min</div></div>"
       },
-      "id": 18,
+      "id": 23,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 27
+        "y": 36
       }
     },
     {
@@ -3156,12 +3909,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 19,
+      "id": 24,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 23
+        "y": 32
       }
     },
     {
@@ -3296,12 +4049,12 @@
           "sort": "none"
         }
       },
-      "id": 20,
+      "id": 25,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 23
+        "y": 32
       }
     },
     {
@@ -3418,12 +4171,12 @@
           "placement": "bottom"
         }
       },
-      "id": 21,
+      "id": 26,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 29
+        "y": 38
       }
     },
     {
@@ -3434,12 +4187,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 90px) + 7px); font-size: 13px\"><div style=\"width: calc(16.67% - 4px); font-weight: 500\">0 min</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;10&nbsp;min</div><div style=\"font-weight: 500\">60 min</div></div>"
       },
-      "id": 22,
+      "id": 27,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -3552,12 +4305,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 23,
+      "id": 28,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 29
+        "y": 38
       }
     },
     {
@@ -3692,12 +4445,12 @@
           "sort": "none"
         }
       },
-      "id": 24,
+      "id": 29,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 29
+        "y": 38
       }
     },
     {
@@ -3818,12 +4571,12 @@
           "placement": "bottom"
         }
       },
-      "id": 25,
+      "id": 30,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 35
+        "y": 44
       }
     },
     {
@@ -3834,12 +4587,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 100px) + 7px); font-size: 13px\"><div style=\"width: calc(33.33% - 4px); font-weight: 500\">0 min</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;40&nbsp;min</div><div style=\"font-weight: 500\">120 min</div></div>"
       },
-      "id": 26,
+      "id": 31,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 39
+        "y": 48
       }
     },
     {
@@ -3952,12 +4705,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 27,
+      "id": 32,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 35
+        "y": 44
       }
     },
     {
@@ -4096,12 +4849,12 @@
           "sort": "none"
         }
       },
-      "id": 28,
+      "id": 33,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 35
+        "y": 44
       }
     },
     {
@@ -4240,12 +4993,12 @@
           "placement": "bottom"
         }
       },
-      "id": 29,
+      "id": 34,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 41
+        "y": 50
       }
     },
     {
@@ -4256,12 +5009,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 90px) + 7px); font-size: 13px\"><div style=\"width: calc(50.00% - 4px); font-weight: 500\">0</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;8,000</div><div style=\"font-weight: 500\">16,000</div></div>"
       },
-      "id": 30,
+      "id": 35,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 45
+        "y": 54
       }
     },
     {
@@ -4396,12 +5149,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 31,
+      "id": 36,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 41
+        "y": 50
       }
     },
     {
@@ -4558,12 +5311,12 @@
           "sort": "none"
         }
       },
-      "id": 32,
+      "id": 37,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 41
+        "y": 50
       }
     },
     {
@@ -4571,30 +5324,30 @@
       "title": "Fitness",
       "collapsed": false,
       "panels": [],
-      "id": 33,
+      "id": 38,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 56
       }
     },
     {
       "type": "bargauge",
       "title": "VO₂ max",
-      "description": "The watch's running VO₂ max in ml/kg/min (garmin-grafana): WHOOP's own estimate is in no export, so a strap alone leaves this one out of WHOOP Age. 0 years at 44, -0.30 year per point above. The bar spans WHOOP's scale, 15 to 70 (the line under it, with an arrow at 0 years), in its colours: orange adds years, grey is about 0, green takes them off.",
+      "description": "VO₂ max in ml/kg/min: a watch's running estimate (garmin-grafana), or WHOOP's weekly one (vo2_max, in its privacy export only: from the API alone, a strap leaves this one out of WHOOP Age). 0 years at 44, -0.30 year per point above. From the source picked for it. The bar spans WHOOP's scale, 15 to 70 (the line under it, with an arrow at 0 years), in its colours: orange adds years, grey is about 0, green takes them off.",
       "datasource": {
-        "type": "influxdb",
-        "uid": "${garmin}"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT mean(\"VO2_max_value\") FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms",
+          "query": "SELECT mean(\"vo2_max\") FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months"
@@ -4605,7 +5358,29 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT mean(\"VO2_max_value\") FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 30d AND time <= ${__to}ms",
+          "query": "SELECT mean(\"VO2_max_value\") FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "6 months"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT mean(\"vo2_max\") FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 30d AND time <= ${__to}ms",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "30 days"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT mean(\"VO2_max_value\") FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 30d AND time <= ${__to}ms",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days"
@@ -4671,12 +5446,12 @@
           "placement": "bottom"
         }
       },
-      "id": 34,
+      "id": 39,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 48
+        "y": 57
       }
     },
     {
@@ -4687,12 +5462,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 60px) + 7px); font-size: 13px\"><div style=\"width: calc(52.73% - 4px); font-weight: 500\">15</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;44</div><div style=\"font-weight: 500\">70</div></div>"
       },
-      "id": 35,
+      "id": 40,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 52
+        "y": 61
       }
     },
     {
@@ -4700,17 +5475,17 @@
       "title": "Age impact",
       "description": "years = -0.295 × (value − 44), from each average. Negative is younger.",
       "datasource": {
-        "type": "influxdb",
-        "uid": "${garmin}"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"vo2_max\") - 44) * -0.295 AS \"y\" FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months"
@@ -4721,7 +5496,29 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE true AND time > ${__to}ms - 30d AND time <= ${__to}ms)",
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 182d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "6 months"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"vo2_max\") - 44) * -0.295 AS \"y\" FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time > ${__to}ms - 30d AND time <= ${__to}ms)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "30 days"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT sum(\"y\") FROM (SELECT (mean(\"VO2_max_value\") - 44) * -0.295 AS \"y\" FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time > ${__to}ms - 30d AND time <= ${__to}ms)",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days"
@@ -4783,12 +5580,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 36,
+      "id": 41,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 48
+        "y": 57
       }
     },
     {
@@ -4796,17 +5593,17 @@
       "title": "VO₂ max, over time",
       "description": "Each day, the average of the 6 months (solid) and of the 30 days (dashed) before it, over WHOOP's colours.",
       "datasource": {
-        "type": "influxdb",
-        "uid": "${garmin}"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "influxdb",
-            "uid": "${garmin}"
+            "uid": "${body}"
           },
-          "query": "SELECT moving_average(mean(\"VO2_max_value\"), 182) FROM \"VO2_Max\" WHERE true AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "query": "SELECT moving_average(mean(\"vo2_max\"), 182) FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months"
@@ -4817,7 +5614,29 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT moving_average(mean(\"VO2_max_value\"), 30) FROM \"VO2_Max\" WHERE true AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "query": "SELECT moving_average(mean(\"VO2_max_value\"), 182) FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "6 months"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${body}"
+          },
+          "query": "SELECT moving_average(mean(\"vo2_max\"), 30) FROM \"vo2_max\" WHERE \"source\" = '${vo2_from}' AND \"user\" = '$user' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "30 days"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${garmin}"
+          },
+          "query": "SELECT moving_average(mean(\"VO2_max_value\"), 30) FROM \"VO2_Max\" WHERE 'garmin' = '${vo2_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days"
@@ -4901,12 +5720,12 @@
           "sort": "none"
         }
       },
-      "id": 37,
+      "id": 42,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 48
+        "y": 57
       }
     },
     {
@@ -5045,12 +5864,12 @@
           "placement": "bottom"
         }
       },
-      "id": 38,
+      "id": 43,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 54
+        "y": 63
       }
     },
     {
@@ -5061,12 +5880,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 90px) + 7px); font-size: 13px\"><div style=\"width: calc(50.00% - 4px); font-weight: 500\">40 bpm</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;60&nbsp;bpm</div><div style=\"font-weight: 500\">80 bpm</div></div>"
       },
-      "id": 39,
+      "id": 44,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 58
+        "y": 67
       }
     },
     {
@@ -5201,12 +6020,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 40,
+      "id": 45,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 54
+        "y": 63
       }
     },
     {
@@ -5363,12 +6182,12 @@
           "sort": "none"
         }
       },
-      "id": 41,
+      "id": 46,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 54
+        "y": 63
       }
     },
     {
@@ -5481,12 +6300,12 @@
           "placement": "bottom"
         }
       },
-      "id": 42,
+      "id": 47,
       "gridPos": {
         "h": 4,
         "w": 11,
         "x": 0,
-        "y": 60
+        "y": 69
       }
     },
     {
@@ -5497,12 +6316,12 @@
         "mode": "html",
         "content": "<div style=\"display: flex; padding-right: calc(max(min(20%, 150px), 70px) + 7px); font-size: 13px\"><div style=\"width: calc(66.67% - 4px); font-weight: 500\">60%</div><div style=\"flex-grow: 1\">↑&nbsp;0&nbsp;years&nbsp;at&nbsp;80%</div><div style=\"font-weight: 500\">90%</div></div>"
       },
-      "id": 43,
+      "id": 48,
       "gridPos": {
         "h": 2,
         "w": 11,
         "x": 0,
-        "y": 64
+        "y": 73
       }
     },
     {
@@ -5615,12 +6434,12 @@
         "wideLayout": true,
         "showPercentChange": false
       },
-      "id": 44,
+      "id": 49,
       "gridPos": {
         "h": 6,
         "w": 4,
         "x": 11,
-        "y": 60
+        "y": 69
       }
     },
     {
@@ -5751,12 +6570,12 @@
           "sort": "none"
         }
       },
-      "id": 45,
+      "id": 50,
       "gridPos": {
         "h": 6,
         "w": 9,
         "x": 15,
-        "y": 60
+        "y": 69
       }
     },
     {
@@ -5767,7 +6586,7 @@
         {
           "type": "stat",
           "title": "HRV",
-          "id": 47,
+          "id": 52,
           "description": "Median overnight HRV (RMSSD) of the nights in the range, from the source picked in HRV from. Devices measure it differently: compare a source with itself.",
           "datasource": {
             "type": "datasource",
@@ -5777,7 +6596,7 @@
             "h": 4,
             "w": 3,
             "x": 0,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -5853,7 +6672,7 @@
         {
           "type": "stat",
           "title": "Sleep spread",
-          "id": 48,
+          "id": 53,
           "description": "Standard deviation of the time asleep from one night to the next, from the source picked in Sleep from: the lower, the more regular. Bedtimes are on the Sleep dashboard.",
           "datasource": {
             "type": "datasource",
@@ -5863,7 +6682,7 @@
             "h": 4,
             "w": 3,
             "x": 3,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -5939,7 +6758,7 @@
         {
           "type": "stat",
           "title": "Intensity / week",
-          "id": 49,
+          "id": 54,
           "description": "Moderate minutes plus twice the vigorous ones, per week, averaged over the days the watch recorded. The WHO guideline is 150 or more.",
           "datasource": {
             "type": "influxdb",
@@ -5949,7 +6768,7 @@
             "h": 4,
             "w": 3,
             "x": 6,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -6003,7 +6822,7 @@
         {
           "type": "stat",
           "title": "Training / week",
-          "id": 50,
+          "id": 55,
           "description": "Hours of workouts per week over the range, from the source picked in Workouts from (a workout the watch also sent to a diary is in both: pick one).",
           "datasource": {
             "type": "datasource",
@@ -6013,7 +6832,7 @@
             "h": 4,
             "w": 3,
             "x": 9,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -6078,7 +6897,7 @@
         {
           "type": "stat",
           "title": "Weight",
-          "id": 51,
+          "id": 56,
           "description": "The latest weigh-in in the range, from the source picked in Weight from.",
           "datasource": {
             "type": "datasource",
@@ -6088,7 +6907,7 @@
             "h": 4,
             "w": 3,
             "x": 12,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -6153,7 +6972,7 @@
         {
           "type": "stat",
           "title": "Weight change",
-          "id": 52,
+          "id": 57,
           "description": "The last weigh-in of the range minus the first, from the source picked in Weight from.",
           "datasource": {
             "type": "datasource",
@@ -6163,7 +6982,7 @@
             "h": 4,
             "w": 3,
             "x": 15,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -6228,7 +7047,7 @@
         {
           "type": "stat",
           "title": "Body fat",
-          "id": 53,
+          "id": 58,
           "description": "The latest body fat reading in the range, from the source picked in Weight from (a source that records weight alone has none).",
           "datasource": {
             "type": "datasource",
@@ -6238,7 +7057,7 @@
             "h": 4,
             "w": 3,
             "x": 18,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -6303,7 +7122,7 @@
         {
           "type": "stat",
           "title": "Doses taken",
-          "id": 54,
+          "id": 59,
           "description": "Share of the scheduled doses logged as taken, every medication app together (a dose has one).",
           "datasource": {
             "type": "influxdb",
@@ -6313,7 +7132,7 @@
             "h": 4,
             "w": 3,
             "x": 21,
-            "y": 67
+            "y": 76
           },
           "fieldConfig": {
             "defaults": {
@@ -6367,7 +7186,7 @@
         {
           "type": "timeseries",
           "title": "Resting heart rate",
-          "id": 55,
+          "id": 60,
           "description": "Each night's resting heart rate (points) and its 7-night average (line), one colour per source.",
           "datasource": {
             "type": "datasource",
@@ -6375,7 +7194,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 71,
+            "y": 80,
             "w": 12,
             "h": 8
           },
@@ -6574,7 +7393,7 @@
         {
           "type": "timeseries",
           "title": "Heart rate variability",
-          "id": 56,
+          "id": 61,
           "description": "Each night's HRV (points) and its 7-night average (line), one colour per source. Devices measure it differently: read each line against itself.",
           "datasource": {
             "type": "datasource",
@@ -6582,7 +7401,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 71,
+            "y": 80,
             "w": 12,
             "h": 8
           },
@@ -6781,7 +7600,7 @@
         {
           "type": "timeseries",
           "title": "Time asleep per night",
-          "id": 57,
+          "id": 62,
           "description": "Time asleep each night (points) and its 7-night average (line), naps left out; the dashed line is 7 hours.",
           "datasource": {
             "type": "datasource",
@@ -6789,7 +7608,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 79,
+            "y": 88,
             "w": 12,
             "h": 8
           },
@@ -7001,15 +7820,15 @@
         {
           "type": "timeseries",
           "title": "VO₂ max",
-          "id": 58,
-          "description": "The watch's VO₂ max estimates (ml/kg/min), running and cycling (dashed).",
+          "id": 63,
+          "description": "VO₂ max estimates (ml/kg/min): the watch's, running and cycling (dashed), and WHOOP's weekly one (its privacy export, up to the day it was asked for).",
           "datasource": {
-            "type": "influxdb",
-            "uid": "${garmin}"
+            "type": "datasource",
+            "uid": "-- Mixed --"
           },
           "gridPos": {
             "x": 12,
-            "y": 79,
+            "y": 88,
             "w": 12,
             "h": 8
           },
@@ -7050,6 +7869,21 @@
                     "value": {
                       "mode": "fixed",
                       "fixedColor": "#d95926"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/.*whoop$/"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#9085e9"
                     }
                   }
                 ]
@@ -7107,13 +7941,24 @@
               "resultFormat": "time_series",
               "query": "SELECT last(\"VO2_max_value_cycling\") FROM \"VO2_Max\" WHERE $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
               "alias": "cycling · garmin"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "${body}"
+              },
+              "rawQuery": true,
+              "resultFormat": "time_series",
+              "query": "SELECT last(\"vo2_max\") FROM \"vo2_max\" WHERE \"user\" = '$user' AND $timeFilter GROUP BY time(1d), \"source\" fill(none) tz('$tz')",
+              "alias": "$tag_source"
             }
           ]
         },
         {
           "type": "timeseries",
           "title": "Intensity minutes per week",
-          "id": 59,
+          "id": 64,
           "description": "Moderate minutes plus twice the vigorous ones, per week (Monday to Sunday); the dashed line is the 150-minute guideline.",
           "datasource": {
             "type": "influxdb",
@@ -7121,7 +7966,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 87,
+            "y": 96,
             "w": 12,
             "h": 8
           },
@@ -7210,7 +8055,7 @@
         {
           "type": "timeseries",
           "title": "Workout time per week",
-          "id": 60,
+          "id": 65,
           "description": "Hours of workouts per week, one line per source: a workout the watch also sent to the food diary is in both lines.",
           "datasource": {
             "type": "datasource",
@@ -7218,7 +8063,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 87,
+            "y": 96,
             "w": 12,
             "h": 8
           },
@@ -7334,7 +8179,7 @@
         {
           "type": "timeseries",
           "title": "Weight",
-          "id": 61,
+          "id": 66,
           "description": "Every weigh-in, one colour per scale or app.",
           "datasource": {
             "type": "datasource",
@@ -7342,7 +8187,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 95,
+            "y": 104,
             "w": 12,
             "h": 8
           },
@@ -7458,7 +8303,7 @@
         {
           "type": "timeseries",
           "title": "Body fat",
-          "id": 62,
+          "id": 67,
           "description": "Every body fat reading, one colour per scale. Scales estimate it differently: compare a scale with itself.",
           "datasource": {
             "type": "datasource",
@@ -7466,7 +8311,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 95,
+            "y": 104,
             "w": 12,
             "h": 8
           },
@@ -7582,7 +8427,7 @@
         {
           "type": "timeseries",
           "title": "Steps per day",
-          "id": 63,
+          "id": 68,
           "description": "Steps each day (points) and their 7-day average (line), one colour per source; the dashed line is 8,000.",
           "datasource": {
             "type": "datasource",
@@ -7590,7 +8435,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 103,
+            "y": 112,
             "w": 12,
             "h": 8
           },
@@ -7787,7 +8632,7 @@
         {
           "type": "timeseries",
           "title": "Doses taken per week",
-          "id": 64,
+          "id": 69,
           "description": "Share of the week's scheduled doses logged as taken, every medication app together.",
           "datasource": {
             "type": "influxdb",
@@ -7795,7 +8640,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 103,
+            "y": 112,
             "w": 12,
             "h": 8
           },
@@ -7855,12 +8700,12 @@
           ]
         }
       ],
-      "id": 46,
+      "id": 51,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 66
+        "y": 75
       }
     }
   ]

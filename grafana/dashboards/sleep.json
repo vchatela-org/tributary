@@ -1,7 +1,7 @@
 {
   "uid": "tributary-sleep",
   "title": "Sleep",
-  "description": "Every night from every sleep tracker: time asleep, stages, score, the night's heart rate, HRV, blood oxygen, breathing, recovery and skin temperature, and how regular the nights are. One colour per source; the tiles read the one you pick.",
+  "description": "Every night from every sleep tracker: time asleep, stages, score, the time to fall asleep, the night's heart rate, HRV, blood oxygen, breathing, recovery and skin temperature, and how regular the nights are. One colour per source; the tiles read the one you pick.",
   "tags": [
     "tributary",
     "sleep"
@@ -65,6 +65,19 @@
         "label": "InfluxDB GarminStats",
         "query": "influxdb",
         "regex": "/GarminStats/i",
+        "hide": 0,
+        "refresh": 1,
+        "current": {},
+        "options": [],
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "type": "datasource",
+        "name": "body",
+        "label": "InfluxDB BodyStats",
+        "query": "influxdb",
+        "regex": "/BodyStats/i",
         "hide": 0,
         "refresh": 1,
         "current": {},
@@ -1842,13 +1855,146 @@
       ]
     },
     {
+      "type": "timeseries",
+      "title": "Time to fall asleep",
+      "id": 46,
+      "description": "Minutes from lights out to sleep, each night (points) and their 7-night average (line), from the sources that record it: WHOOP's privacy export (up to the day it was asked for). Garmin's summary has none, and Fitbit's (Google Health) is always 0, so neither is drawn.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "${sleep}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: min",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "pointSize": 5,
+            "lineInterpolation": "linear",
+            "spanNulls": true,
+            "axisBorderShow": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^nightly · /"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "points"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 4
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": false,
+                  "viz": false
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*whoop$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9085e9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/.*sleep_as_android$/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${sleep}"
+          },
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "query": "SELECT mean(\"latency_s\") / 60 FROM \"sleep_session\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND \"kind\" != 'nap' AND $timeFilter GROUP BY time(1d, -12h), \"source\" fill(none) tz('$tz')",
+          "alias": "nightly · $tag_source"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "${sleep}"
+          },
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "query": "SELECT moving_average(mean(\"latency_s\"), 7) / 60 FROM \"sleep_session\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 14d AND time <= ${__to}ms GROUP BY time(1d, -12h), \"source\" fill(none) tz('$tz')",
+          "alias": "$tag_source"
+        }
+      ]
+    },
+    {
       "type": "row",
       "title": "Overnight heart, breathing and recovery",
       "id": 20,
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 38,
+        "y": 46,
         "w": 24,
         "h": 1
       },
@@ -1865,7 +2011,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 47,
         "w": 12,
         "h": 8
       },
@@ -2094,7 +2240,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 39,
+        "y": 47,
         "w": 12,
         "h": 8
       },
@@ -2301,7 +2447,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 55,
         "w": 12,
         "h": 8
       },
@@ -2508,7 +2654,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 47,
+        "y": 55,
         "w": 12,
         "h": 8
       },
@@ -2715,7 +2861,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 63,
         "w": 12,
         "h": 8
       },
@@ -2850,7 +2996,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 55,
+        "y": 63,
         "w": 12,
         "h": 8
       },
@@ -2979,7 +3125,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 64,
+        "y": 72,
         "w": 24,
         "h": 1
       },
@@ -2996,7 +3142,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 73,
         "w": 4,
         "h": 4
       },
@@ -3061,7 +3207,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 65,
+        "y": 73,
         "w": 4,
         "h": 4
       },
@@ -3126,7 +3272,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 77,
         "w": 4,
         "h": 4
       },
@@ -3191,7 +3337,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 69,
+        "y": 77,
         "w": 4,
         "h": 4
       },
@@ -3256,7 +3402,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 65,
+        "y": 73,
         "w": 16,
         "h": 8
       },
@@ -3403,7 +3549,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 81,
         "w": 16,
         "h": 7
       },
@@ -3553,7 +3699,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 73,
+        "y": 81,
         "w": 8,
         "h": 7
       },
@@ -3675,7 +3821,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 80,
+        "y": 88,
         "w": 24,
         "h": 1
       },
@@ -3692,7 +3838,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 89,
         "w": 12,
         "h": 8
       },
@@ -3844,7 +3990,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 81,
+        "y": 89,
         "w": 12,
         "h": 8
       },
@@ -3969,7 +4115,7 @@
       "collapsed": true,
       "gridPos": {
         "x": 0,
-        "y": 89,
+        "y": 97,
         "w": 24,
         "h": 1
       },
@@ -3978,14 +4124,14 @@
           "type": "timeseries",
           "title": "Hypnogram",
           "id": 43,
-          "description": "Sleep stages through the night, from the sources that store them (a phone's or a watch's stage timeline). Zoom the time range to one night. Gaps over 2 h are left blank; a shorter untracked stretch holds the previous stage.",
+          "description": "Sleep stages through the night, from the sources that store them (a phone's or a watch's stage timeline; WHOOP's, from its privacy export, up to the day it was asked for). Zoom the time range to one night. Gaps over 2 h are left blank; a shorter untracked stretch holds the previous stage.",
           "datasource": {
             "type": "datasource",
             "uid": "-- Mixed --"
           },
           "gridPos": {
             "x": 0,
-            "y": 90,
+            "y": 98,
             "w": 24,
             "h": 8
           },
@@ -4156,14 +4302,14 @@
           "type": "timeseries",
           "title": "Heart rate during the night",
           "id": 44,
-          "description": "Heart rate samples during sleep, from the sources that store them. Zoom the time range to one night.",
+          "description": "Heart rate during sleep, from the sources that store it: a watch's or a phone's samples, and a strap's minute heart rate (BodyStats heart_rate: WHOOP's privacy export). Zoom the time range to one night.",
           "datasource": {
             "type": "datasource",
             "uid": "-- Mixed --"
           },
           "gridPos": {
             "x": 0,
-            "y": 98,
+            "y": 106,
             "w": 24,
             "h": 8
           },
@@ -4288,6 +4434,17 @@
               "rawQuery": true,
               "resultFormat": "time_series",
               "query": "SELECT mean(\"hr_bpm\") FROM \"sleep_vitals\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND $timeFilter GROUP BY time($__interval), \"source\" fill(none)",
+              "alias": "$tag_source"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "influxdb",
+                "uid": "${body}"
+              },
+              "rawQuery": true,
+              "resultFormat": "time_series",
+              "query": "SELECT mean(\"hr_bpm\") FROM \"heart_rate\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND $timeFilter GROUP BY time($__interval), \"source\" fill(none)",
               "alias": "$tag_source"
             }
           ],

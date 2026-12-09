@@ -90,12 +90,33 @@ app's value, over those nights.
 | **Sleep consistency** | `k1 ×` the mean overlap (intersection over union, %) of the night's sleep window with each of the 4 nights before, moved onto the same day, `+ k0`. | 3.2 (r 0.90) |
 | **Recovery** | `100·σ(h·(ln HRV − the mean ln HRV of the 30 nights before) + p·performance + c)`, from the 8th night with an HRV. Resting heart rate and breathing rate add nothing once HRV is in. | 5.8 (r 0.90) |
 | **Day strain** | WHOOP's own for a strap. From a heart rate: `a·ln(1 + L/b)`, L = a TRIMP over the cycle (sleep onset to the next one), Σ x·0.64·e^(k·x) per minute, x = (HR − resting HR) ÷ (max HR − resting HR), resting HR the device's 30-day mean; at most 21. a, b and k fitted on a Fitbit's minute heart rate against WHOOP's strain over a month, leaving out the days with logged strength work (see below). k comes out near 4, twice Banister's 1.92: WHOOP weighs the minutes near max heart rate much more, and with 1.92 the strain of a hard run read 3 to 5 low. A two-value `hr_strain` override (an older fit) keeps 1.92. | 0.6 on a Fitbit (r 0.98), 0.7 in leave-one-out, strength days aside; not re-measured on a Garmin since k |
-| **Bedtime** | wake-up − target × need ÷ efficiency − time to fall asleep, target 100 % (*Peak*), 85 % (*Perform*) or 70 % (*Get by*), efficiency the 14-night median. Computed by the dashboard from `whoop_model_tonight`; the other way round, a bedtime gives the share of the need slept: (wake-up − bedtime − time to fall asleep) × efficiency ÷ need. | |
+| **Bedtime** | wake-up − target × need ÷ efficiency − time to fall asleep, target 100 % (*Peak*), 85 % (*Perform*) or 70 % (*Get by*), efficiency and time to fall asleep the 14-night medians. Computed by the dashboard from `whoop_model_tonight`; the other way round, a bedtime gives the share of the need slept: (wake-up − bedtime − time to fall asleep) × efficiency ÷ need. | 28 min against WHOOP's optimal sleep times, median −3 min (576 nights; see below) |
 
 The constants (`DEFAULTS`) are WHOOP's algorithm as fitted, not a person's:
 the baseline and the max heart rate, which are, come from your settings or
 your own WHOOP data. Refit them on your own history with care: a refit on a
 few weeks overfits.
+
+### Time to fall asleep, and WHOOP's own planner
+
+WHOOP's API gives neither the time it took to fall asleep nor the bedtime its
+planner gave; its [privacy export](whoop.md) gives both, for the nights up to
+the day it was asked for (`latency_s`, `optimal_start`, `optimal_end` in
+`sleep_session`). So, for `whoop`:
+
+- **Time to fall asleep** is WHOOP's own on the nights that have it. The
+  planner's is the median of the last 14 nights that have one; with none (the
+  API's nights, after the export), 0, as before. A Fitbit gives its own
+  (`minutesToFallAsleep`: Google Health's is 0), a Garmin none (0).
+- **WHOOP's planner, night by night.** For a night with WHOOP's optimal sleep
+  times, the model plans a bedtime for the same wake-up (`optimal_end`) at the
+  *Peak* goal, from the nights before it, as `whoop_model_tonight` would have
+  that evening: `bed_by_s`, and `bed_by_vs_app_s`, its distance from WHOOP's
+  own start (`optimal_start`; above 0, the model's is later). The *Sleep
+  planner* dashboard draws it. On the history the models were fitted on, the
+  two are 28 min apart on average, with little bias (median −3 min). WHOOP's
+  window ends at a wake-up of its own, close to the night's (31 min on
+  average), not at a time the member chose.
 
 What the models can't see: WHOOP adds a muscular load to weightlifting
 sessions logged with its Strength Trainer, which a heart rate misses (the
@@ -108,7 +129,7 @@ and a higher performance, unless its bias is set.
 
 | Measurement | One point per | Time | Tags | Fields |
 |---|---|---|---|---|
-| `whoop_model` | night and device | the night's end (the wake-up) | `input` (`whoop`, `fitbit`, `garmin`) | `need_s`, `need_base_s`, `need_strain_s`, `need_debt_s`, `asleep_s`, `in_bed_s`, `efficiency`, `latency_s`, `sleep_score`, `consistency`, `recovery`, `strain_prev`, `day_strain` (float), `day_complete` (int) |
+| `whoop_model` | night and device | the night's end (the wake-up) | `input` (`whoop`, `fitbit`, `garmin`) | `need_s`, `need_base_s`, `need_strain_s`, `need_debt_s`, `asleep_s`, `in_bed_s`, `efficiency`, `latency_s`, `sleep_score`, `consistency`, `recovery`, `strain_prev`, `day_strain`, `bed_by_vs_app_s` (float), `day_complete`, `bed_by_s` (int) |
 | `whoop_model_tonight` | device | the end of its last night | `input` | `debt_s`, `base_s`, `efficiency`, `latency_s`, `need_s_strain8`, `need_s_strain12`, `need_s_strain16`, `strain_so_far`, `need_s_so_far`, `night_asleep_s`, `usual_asleep_s` (float), `partial`, `cut_short`, `run_s`, `night_start_s`, `night_end_s`, `synced_s`, `wake_day_s` (int) |
 
 Fields are described in [the schema](../schema.md). A night is a device's

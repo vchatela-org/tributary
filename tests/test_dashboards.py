@@ -216,11 +216,14 @@ PICKERS = {
                      | {f"zone{n}_s" for n in range(6)} | {f"zone{n}_pct" for n in range(6)}
                      | {f"hrTimeInZone_{n}" for n in range(6)},
     "weight_from": BODY | {"weight", "bodyFat"},
+    "vo2_from": {"vo2_max", "VO2_max_value"},
+    "age_from": {"whoop_age", "pace_of_aging"},
+    "stress_from": {"high_s", "medium_s", "low_s"},
 }
 # The sleep planner's own pickers: a goal and clock times, not sources (rule 6).
 PLANNER = {"goal", "wake", "bed"}
 # The tags a single-source query may filter on besides its picker's.
-FILTERS = {"source", "user", "kind", "category", "sport", "activityType", "isMainSleep", "ActivityName"}
+FILTERS = {"source", "user", "kind", "category", "sport", "activityType", "isMainSleep", "ActivityName", "scope"}
 
 
 def test_a_single_source_reads_the_picker_of_its_value(dashboard):
@@ -528,3 +531,20 @@ def test_the_readme_and_the_doc_list_every_dashboard():
         assert f"\n## {d['title']}\n" in DOC, d["title"]
     for image in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", DOC):
         assert (ROOT / "docs" / image).is_file(), image
+
+
+def test_whoops_privacy_export_series_are_drawn():
+    """The series only WHOOP's privacy export gives (docs/schema.md) each have a
+    panel: its own WHOOP Age next to the estimate, VO₂ max as a source, the day's
+    heart rate and stress, the time to fall asleep and the night's heart rate,
+    and the planner's bedtime against WHOOP's own."""
+    def reads(name):
+        return " ".join(t["query"] for _p, t in _queries(_load(ROOT / "grafana" / "dashboards" / name)))
+    healthspan = reads("healthspan.json")
+    assert 'FROM "healthspan"' in healthspan and '"whoop_age"' in healthspan and '"pace_of_aging"' in healthspan
+    assert 'FROM "vo2_max" WHERE "source" = \'${vo2_from}\'' in healthspan
+    sleep = reads("sleep.json")
+    assert '"latency_s"' in sleep and 'FROM "heart_rate"' in sleep and 'FROM "sleep_stage"' in sleep
+    activity = reads("activity.json")
+    assert all(f'FROM "{m}"' in activity for m in ("heart_rate", "stress", "vo2_max"))
+    assert '"bed_by_vs_app_s"' in reads("sleep-planner.json")

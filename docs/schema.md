@@ -236,7 +236,7 @@ goes with it. No *local time*: a sleep carries its own local minutes
 | `sleep_stage` | `source`, `user` | `level` (int), `stage` (str), `duration_s` (int) | Tributary: `sleep_as_android` (its export), `whoop` (its privacy export) |
 | `sleep_vitals` | `source`, `user` | `hr_bpm` (float), `spo2_pct` (float), `sdnn_ms` (float) | Tributary: `sleep_as_android` (its export) |
 | `journal` | `source`, `user`, `question` | `answered_yes` (int), `count` (int), `recovery_score` (float), `hrv_rmssd_ms` (float), `asleep_s` (int), `strain` (float), `magnitude` (float), `time_min` (int) | Tributary: `whoop` (from its exports) |
-| `whoop_model` | `source`, `user`, `input` (`whoop`, `fitbit`, `garmin`) | `need_s` (float), `need_base_s` (float), `need_strain_s` (float), `need_debt_s` (float), `asleep_s` (float), `in_bed_s` (float), `efficiency` (float), `latency_s` (float), `sleep_score` (float), `consistency` (float), `recovery` (float), `strain_prev` (float), `day_strain` (float), `day_complete` (int) | Tributary: `whoop_model` (derived) |
+| `whoop_model` | `source`, `user`, `input` (`whoop`, `fitbit`, `garmin`) | `need_s` (float), `need_base_s` (float), `need_strain_s` (float), `need_debt_s` (float), `asleep_s` (float), `in_bed_s` (float), `efficiency` (float), `latency_s` (float), `sleep_score` (float), `consistency` (float), `recovery` (float), `strain_prev` (float), `day_strain` (float), `day_complete` (int), `bed_by_s` (int), `bed_by_vs_app_s` (float) | Tributary: `whoop_model` (derived) |
 | `whoop_model_tonight` | `source`, `user`, `input` | `debt_s` (float), `base_s` (float), `efficiency` (float), `latency_s` (float), `need_s_strain8` (float), `need_s_strain12` (float), `need_s_strain16` (float), `strain_so_far` (float), `need_s_so_far` (float), `partial` (int), `run_s` (int), `night_start_s` (int), `night_end_s` (int), `synced_s` (int), `wake_day_s` (int), `night_asleep_s` (float), `usual_asleep_s` (float), `cut_short` (int) | Tributary: `whoop_model` (derived) |
 
 - `sleep_session`: one point per sleep, at its **end** (the wake), so a
@@ -308,16 +308,23 @@ goes with it. No *local time*: a sleep carries its own local minutes
   else. `need_s` = `need_base_s` + `need_strain_s` + `need_debt_s`, the sleep
   WHOOP would ask for that night (seconds); `asleep_s` and `in_bed_s` are the
   night the model read, after the device's calibration; `efficiency` (%) is
-  their ratio and `latency_s` the time to fall asleep. `sleep_score`
+  their ratio and `latency_s` the time to fall asleep (WHOOP's own, from its
+  privacy export, on the nights that have it; none on a WHOOP night it has not
+  reached; a Fitbit's own; 0 for a Garmin). `sleep_score`
   (WHOOP's sleep performance), `consistency` and `recovery` are 0-100.
   `strain_prev` is the strain of the cycle before the night, `day_strain` the
   strain of the cycle that starts with it (WHOOP's own for `whoop`, from the
   heart rate otherwise), `day_complete` 0 while that cycle is still running.
+  For a `whoop` night with WHOOP's optimal sleep times (`optimal_start`,
+  `optimal_end` in `sleep_session`): `bed_by_s`, the bedtime the planner
+  gives for that window's wake-up from the nights before it (epoch seconds),
+  and `bed_by_vs_app_s` = `bed_by_s` − `optimal_start` (above 0: later than
+  WHOOP's).
 - `whoop_model_tonight`: what WHOOP's sleep planner needs for the night after
   the last one, one point per `input` at the end of that last night: the debt
   carried (`debt_s`), the baseline (`base_s`), the 14-night median
-  `efficiency` and `latency_s`, the need at strain 8, 12 and 16 and at the
-  strain so far (`need_s_strain8`... `need_s_so_far`, `strain_so_far`), and
+  `efficiency` and `latency_s` (of the nights that have one, else 0), the
+  need at strain 8, 12 and 16 and at the strain so far (`need_s_strain8`... `need_s_so_far`, `strain_so_far`), and
   `partial` 1 when the device had not synced the whole night yet. How fresh
   it is, in epoch seconds: when the model ran (`run_s`), the last night's
   bounds (`night_start_s`, `night_end_s`), the device's last heart-rate sample
