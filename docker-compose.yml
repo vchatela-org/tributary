@@ -26,7 +26,7 @@ services:
       - influxdb
 
   influxdb:
-    image: influxdb:1.13.2
+    image: influxdb:1.13.2@sha256:1af977b298d63558897aeab3533e4f4e4d31dc9755da0b9b625fb3a4e56da332
     restart: unless-stopped
     environment:
       INFLUXDB_REPORTING_DISABLED: "true"
@@ -34,7 +34,7 @@ services:
       - influxdb-data:/var/lib/influxdb
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
