@@ -38,6 +38,17 @@ updates:
       - dependency-name: "influxdb"
         update-types: ["version-update:semver-major"]
 
+  # gitleaks for the privacy workflow. The Dockerfile is never built: its FROM
+  # line is the version pin the workflow reads. A CI tool, so "ci".
+  - package-ecosystem: "docker"
+    directory: "/.github/tools/gitleaks"
+    cooldown:
+      default-days: 2
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     cooldown:
