@@ -1,7 +1,7 @@
 # Build: the same Python as the runtime image, plus pip and a shell. Both stages
 # are Chainguard's (Wolfi): its free tier publishes `latest` only, so the
 # digests are the pins, and Dependabot moves them.
-FROM cgr.dev/chainguard/python:latest-dev@sha256:f986be537cd1915982904bb071821cc97b4dedf65e79bfad394c1c2d35dca159 AS build
+FROM cgr.dev/chainguard/python:latest-dev@sha256:3930eb9314f1eeeeafccf2e0f1c00e18e8468f49ae2a5a597e614e85d3b8d0e4 AS build
 
 WORKDIR /app
 COPY requirements.txt .
@@ -12,7 +12,7 @@ RUN python -m venv --without-pip /app/venv \
     && mkdir /app/data
 
 # Run: no shell, no package manager, nothing but Python and the app.
-FROM cgr.dev/chainguard/python:latest@sha256:dbf4eef72b07e2112cc104eec4fed2ddf58d2a7e2e488283371f96bab9b94ae8
+FROM cgr.dev/chainguard/python:latest@sha256:79e8f773b2fee7ff2dce522df8de46877411cf588a6d3b8180d0f925fec90d0a
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
