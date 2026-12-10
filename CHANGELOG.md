@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.40.1](https://github.com/vchatela-org/tributary/compare/v0.40.0...v0.40.1) (2026-12-10)
+
+
+### Dependencies
+
+* bump chainguard/python from `f986be5` to `3930eb9` ([#183](https://github.com/vchatela-org/tributary/issues/183)) ([ad15926](https://github.com/vchatela-org/tributary/commit/ad15926d9b678fd89bb9aa62955670859d0f7722))
+* bump cryptography from 50.0.2 to 51.0.1 ([#185](https://github.com/vchatela-org/tributary/issues/185)) ([5fb5828](https://github.com/vchatela-org/tributary/commit/5fb5828af0f2ea4164fb26b36734d319b31460a6))
+* bump uvicorn from 0.54.0 to 0.56.0 ([#186](https://github.com/vchatela-org/tributary/issues/186)) ([31f4b64](https://github.com/vchatela-org/tributary/commit/31f4b64a9036928dcf37023e2dbc85030b7930e0))
+
 ## [0.40.0](https://github.com/vchatela-org/tributary/compare/v0.39.1...v0.40.0) (2026-12-09)
 
 
