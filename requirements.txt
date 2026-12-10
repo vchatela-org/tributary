@@ -16,4 +16,4 @@ renpho-api==0.5.1
 # AES-256-GCM for the tokens of a source connected in the browser (Whoop's
 # OAuth, app/secretbox.py): never stored in plain text. abi3 wheels, cp315
 # included.
-cryptography==50.0.2
+cryptography==51.0.1
