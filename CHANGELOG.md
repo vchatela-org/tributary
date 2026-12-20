@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.4](https://github.com/vchatela-org/tributary/compare/v0.40.3...v0.40.4) (2026-12-20)
+
+
+### Bug Fixes
+
+* **whoop-model:** count a heart-rate strain from the last 3 nights' resting HR ([#197](https://github.com/vchatela-org/tributary/issues/197)) ([072039b](https://github.com/vchatela-org/tributary/commit/072039b66779703f55cd777a5be6461e0ad55fd2))
+
 ## [0.40.3](https://github.com/vchatela-org/tributary/compare/v0.40.2...v0.40.3) (2026-12-20)
 
 
