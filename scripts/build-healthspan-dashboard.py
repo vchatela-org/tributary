@@ -10,7 +10,10 @@ that guideline:
     years = K * (value - TARGET)
 
 with K fitted on screenshots of the app (one person, October 2026: its own
-6-month values against the years it showed). WHOOP's slopes depend on age and
+6-month values against the years it showed), checked again in December 2026 on
+eight weekly screens: steps, resting HR and sleep consistency got steeper, and
+strength's 0 years moved to 43 min (every value seen sat just under it, too close to the
+guideline to fit its slope as well, so the October slope stays). WHOOP's slopes depend on age and
 sex, so the years are an estimate; the bars use the app's scales, and its
 colours in five bands (orange adds years, grey is about 0, green takes them
 off), read off the same screenshots.
@@ -122,12 +125,12 @@ def per_week(expr):
 # the fill, and the bucket (a night series is cut noon to noon: "1d, -12h").
 INDICATORS = [
     dict(key="consistency", section="Sleep", title="Sleep consistency", unit="percent", decimals=0,
-         scale=(40, 100), bands=[(None, O2), (64, O1), (70, G1), (82, G2)], k=-0.172, target=70,
+         scale=(40, 100), bands=[(None, O2), (64, O1), (70, G1), (82, G2)], k=-0.18, target=70,
          sources=[("SleepStats", 'mean("consistency_pct") ' + night("sleep_from"),
                    'moving_average(mean("consistency_pct"), {n}) ' + night("sleep_from"), "previous")],
          note="How regular the bedtimes and wake-ups are, as the source scores it (consistency_pct, "
               "WHOOP's sleep consistency; garmin-grafana's summary has none). 0 years at 70 %, "
-              "-0.17 year per point above."),
+              "-0.18 year per point above."),
     dict(key="sleep", section="Sleep", title="Hours of sleep", unit="suffix: h", decimals=2,
          scale=(5, 8), bands=[(None, O2), (5.6, O1), (6.8, N), (7.1, G1), (7.4, G2)], k=-0.283, target=7,
          sources=[("SleepStats", 'mean("asleep_s") / 3600 ' + night("sleep_from"),
@@ -162,15 +165,15 @@ INDICATORS = [
               "hour) is coarse."),
     dict(key="strength", section="Strain", title="Strength activity time, per week", unit="suffix: min",
          decimals=0, scale=(0, 120), bands=[(None, O2), (12, O1), (36, N), (48, G1), (84, G2)],
-         k=-1.0 / 60, target=40,
+         k=-1.0 / 60, target=43,
          sources=[(db, per_week('sum("d")') + " " + strength(db),
                    'moving_average(sum("d"), {n}) * 7 / 60 ' + strength(db), "0")
                   for db in ("BodyStats", "GarminStats")],
          note="Minutes of strength workouts per week: category strength (weightlifting, "
-              "powerlifting, functional fitness), Garmin's strength_training. 0 years at 40 min, "
+              "powerlifting, functional fitness), Garmin's strength_training. 0 years at 43 min, "
               "-1 year per hour above."),
     dict(key="steps", section="Strain", title="Steps", unit="locale", decimals=0,
-         scale=(0, 16000), bands=[(None, O2), (3200, O1), (8000, G1), (11200, G2)], k=-0.000123, target=8000,
+         scale=(0, 16000), bands=[(None, O2), (3200, O1), (8000, G1), (11200, G2)], k=-0.00013, target=8000,
          sources=[("BodyStats", 'mean("steps") FROM "daily_activity" WHERE "source" = \'${activity_from}\' '
                    'AND "user" = \'$user\'',
                    'moving_average(mean("steps"), {n}) FROM "daily_activity" '
@@ -182,7 +185,7 @@ INDICATORS = [
                    'moving_average(mean("value"), {n}) ' + fitbit_day("Total Steps", "activity_from"),
                    "previous")],
          note="Steps per day. 0 years at 8,000, by which studies of mortality see most of the "
-              "benefit; -0.6 year per 5,000 above."),
+              "benefit; -0.65 year per 5,000 above."),
     dict(key="vo2", section="Fitness", title="VO₂ max", unit="none", decimals=1,
          scale=(15, 70), bands=[(None, O2), (26, O1), (42.5, G1), (59, G2)], k=-0.295, target=44,
          sources=[("BodyStats", 'mean("vo2_max") FROM "vo2_max" WHERE "source" = \'${vo2_from}\' '
@@ -196,7 +199,7 @@ INDICATORS = [
               "(vo2_max, in its privacy export only: from the API alone, a strap leaves this one out of "
               "WHOOP Age). 0 years at 44, -0.30 year per point above."),
     dict(key="rhr", section="Fitness", title="Resting heart rate", unit="suffix: bpm", decimals=0,
-         scale=(40, 80), bands=[(None, G2), (52, G1), (60, O1), (72, O2)], k=0.114, target=60,
+         scale=(40, 80), bands=[(None, G2), (52, G1), (60, O1), (72, O2)], k=0.12, target=60,
          sources=[("SleepStats", 'mean("resting_hr") ' + night("rhr_from"),
                    'moving_average(mean("resting_hr"), {n}) ' + night("rhr_from"), "previous",
                    "1d, -12h"),
@@ -206,7 +209,7 @@ INDICATORS = [
                   ("FitbitHealthStats", 'mean("value") ' + fitbit_day("RestingHR", "rhr_from"),
                    'moving_average(mean("value"), {n}) ' + fitbit_day("RestingHR", "rhr_from"),
                    "previous", "1d, -12h")],
-         note="The night's resting heart rate. 0 years at 60 bpm, +0.11 year per bpm: lower is "
+         note="The night's resting heart rate. 0 years at 60 bpm, +0.12 year per bpm: lower is "
               "younger."),
     dict(key="lbm", section="Fitness", title="Lean body mass", unit="percent", decimals=1,
          scale=(60, 90), bands=[(None, O2), (63, O1), (78, N)], k=-0.030, target=80,
