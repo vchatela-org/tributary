@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.3](https://github.com/vchatela-org/tributary/compare/v0.40.2...v0.40.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **healthspan:** refit four age-impact slopes on eight weeks of the app ([#195](https://github.com/vchatela-org/tributary/issues/195)) ([5083a52](https://github.com/vchatela-org/tributary/commit/5083a521a7fed1d8403c1563215b1e27a2e45a57))
+
 ## [0.40.2](https://github.com/vchatela-org/tributary/compare/v0.40.1...v0.40.2) (2026-12-14)
 
 
