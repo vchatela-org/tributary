@@ -99,6 +99,16 @@ def test_strain_weighs_the_minutes_near_max_hr_more_than_banister():
     assert ratio(1.92) < 3 < 7 < ratio(k)
 
 
+def test_the_resting_hr_baseline_is_the_last_few_nights():
+    # The cycle's TRIMP counts from the mean of the device's last hr_rest_days
+    # nights, not a month: a month of higher resting HR read every strain low.
+    rhrs = [52.0] * 27 + [58.0, 60.0, 62.0]
+    assert wm.resting_baseline(C, rhrs) == pytest.approx(60.0)
+    assert wm.resting_baseline(wm.constants({"hr_rest_days": 30}), rhrs) == pytest.approx(52.8)
+    assert wm.resting_baseline(C, [57.0]) == 57.0
+    assert wm.resting_baseline(C, []) == 60.0
+
+
 def test_a_two_value_strain_override_keeps_banisters_weight():
     old = wm.constants({"hr_strain": [36.93, 696.4]})
     assert wm.strain_curve(old) == (36.93, 696.4, wm.BANISTER_K)

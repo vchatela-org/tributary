@@ -29,7 +29,8 @@ close they come, in docs/connectors/whoop_model.md):
   day strain   = WHOOP's own for `whoop`; from a heart rate otherwise:
                  a·ln(1 + L/b), L = a TRIMP over the cycle (sleep onset to the
                  next one), Σ x·0.64·e^(k·x) per minute, x = (HR − resting
-                 HR)/(max HR − resting HR); at most 21. k ≈ 4, not Banister's
+                 HR)/(max HR − resting HR), resting HR the mean of the
+                 device's last 3 nights; at most 21. k ≈ 4, not Banister's
                  1.92: WHOOP weighs the minutes near max HR much more.
   bedtime      = wake-up − target × need ÷ efficiency − time to fall asleep
                  (target 100 % "peak", 85 % "perform"): the dashboard computes
@@ -110,7 +111,8 @@ DEFAULTS: Dict[str, Any] = {
     "score": [0.4347, 1.0329, 0.3587, -73.578],  # s1 (sleep/need %), s2 (efficiency %), s3 (consistency %), s0
     "consistency": [0.938, 1.326],             # k1, k0
     "recovery": [6.628, 0.01628, -0.500],      # h, p, c
-    "hr_strain": [15.61, 470.0, 4.0],          # a, b, k of a·ln(1 + TRIMP/b), TRIMP = Σ x·0.64·e^(k·x)
+    "hr_strain": [11.83, 276.0, 4.0],          # a, b, k of a·ln(1 + TRIMP/b), TRIMP = Σ x·0.64·e^(k·x)
+    "hr_rest_days": 3,                         # resting HR of the TRIMP: the mean of the device's last N nights
     "typical_strain": 10.0,                    # when the cycle before has no strain
     "typical_consistency": 80.0,               # before 4 nights are known
 }
@@ -338,6 +340,15 @@ def strain_curve(c: Dict[str, Any]) -> Tuple[float, float, float]:
     override is a fit made with Banister's own k, 1.92."""
     a, b, *k = c["hr_strain"]
     return float(a), float(b), float(k[0]) if k else BANISTER_K
+
+
+def resting_baseline(c: Dict[str, Any], rhrs: List[float]) -> float:
+    """The resting HR a cycle's TRIMP counts from: the mean of the device's last
+    `hr_rest_days` nights. A short window follows the device: over 30 nights, a
+    month of higher resting HR (a cold spell, a cold) pulled every strain down
+    by 1 to 2 against WHOOP's."""
+    last = rhrs[-max(1, int(c["hr_rest_days"])):]
+    return sum(last) / len(last) if last else 60.0
 
 
 def hr_strain(c: Dict[str, Any], load: float) -> float:
@@ -644,7 +655,7 @@ class WhoopModelConnector(Connector):
             j = k
             while j < len(samples) and samples[j][0] < t1:
                 j += 1
-            rhr = sum(rhrs[-30:]) / len(rhrs[-30:]) if rhrs else 60.0
+            rhr = resting_baseline(c, rhrs)
             load, covered = banister_load(samples[k:j], rhr, hr_max, until=t1, intensity=intensity)
             if closed and covered < HR_COVERAGE_MIN * (t1 - n.start):
                 continue
