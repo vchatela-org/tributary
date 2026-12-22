@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.6](https://github.com/vchatela-org/tributary/compare/v0.40.5...v0.40.6) (2026-12-22)
+
+
+### Dependencies
+
+* bump fastapi from 0.168.0 to 0.168.3 ([#206](https://github.com/vchatela-org/tributary/issues/206)) ([6c336d6](https://github.com/vchatela-org/tributary/commit/6c336d6d166d83a623b54ddaffc0e1ca48296774))
+
 ## [0.40.5](https://github.com/vchatela-org/tributary/compare/v0.40.4...v0.40.5) (2026-12-22)
 
 
