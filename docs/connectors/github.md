@@ -48,7 +48,7 @@ and keeps nothing.
    | `TRIBUTARY_GITHUB_HISTORY_DAYS` | Days of workflow runs a first or full sync reads (default 30). |
    | `TRIBUTARY_GITHUB_MAX_JOBS_RUNS` | Runs whose jobs one sync reads at most, a request each; a longer backfill carries on next sync (default 3000). |
    | `TRIBUTARY_GITHUB_HISTORY_MONTHS` | Months of billing a first or full sync reads, the current one included (default 12). Commits are read whole. |
-   | `TRIBUTARY_GITHUB_LOOKBACK_DAYS` | Days of commits and runs read again before the last sync (default 3). |
+   | `TRIBUTARY_GITHUB_LOOKBACK_DAYS` | Days of runs read again before the last sync (default 3). Commits are read again over 30 days, or over this when longer. |
    | `TRIBUTARY_GITHUB_SCHEDULE` | A 5-field cron expression, in `TRIBUTARY_TZ` (default: daily at 04:15). Set it on the source's page instead, when you can: see [Scheduling](../scheduling.md). |
    | `TRIBUTARY_GITHUB_INTERVAL_MINUTES` | Deprecated: minutes between two syncs, counted from the start. Superseded by the schedule; still honoured so an existing deployment keeps working. |
 
@@ -78,7 +78,10 @@ and keeps nothing.
   them). Runs still in progress are read again by the next sync.
   `duration_s` is `run_started_at` to `updated_at`; `workflow` is the
   workflow's own name, never the run's, which may carry a pull request's
-  title. Every run is written, self-hosted (ARC) ones included: the billing
+  title. Runs of one workflow and event created in the same second share a
+  point: `count`, `succeeded`... and `duration_s` add up, `result` is the worst
+  of them, `hosted` 1 when one of them was. Every run is written, self-hosted
+  (ARC) ones included: the billing
   report says which repositories hosted minutes were billed to.
 - `hosted` says whether a job of the run ran on a GitHub-hosted runner (its
   runner group is `GitHub Actions`) or they all ran self-hosted: the jobs
@@ -106,14 +109,21 @@ and keeps nothing.
   `TRIBUTARY_GITHUB_HISTORY_DAYS` of runs, 100 runs a request (a workflow
   list a repository), and the last `TRIBUTARY_GITHUB_HISTORY_MONTHS` of
   billing, a request a month.
-- Each later sync reads the commits and runs from the previous one, minus the
-  lookback, and the billing from the month before the previous sync's (GitHub
-  completes a day's usage later): the same points overwrite themselves.
+- Each later sync reads the runs from the previous one, minus the lookback,
+  the commits of the 30 days before it (a merge commit brings in commits made
+  days earlier, and GitHub lists them by that date: one merged later than that
+  is only read by a full resync), and the billing from the month before the
+  previous sync's (GitHub completes a day's usage later): the same points
+  overwrite themselves.
+- GitHub lists 1,000 runs per search at most: a repository with more in the
+  window is read in several.
 - A run's jobs, which say whether GitHub hosted it, cost a request each:
   `TRIBUTARY_GITHUB_MAX_JOBS_RUNS` of them a sync, and a run stops when the
   token's hourly quota has 200 calls left (the other sources share it). The
   runs the budget leaves unread keep `hosted` = -1, and the backfill carries
-  on from where it stopped on the next sync, oldest last.
+  on from where it stopped on the next sync, oldest last. A run's jobs are read
+  once, and again only after a re-run: a later sync rewrites the rest of its
+  point and leaves `hosted` as it is.
 - Each owner is read with its own token; one that fails, or one of its parts
   (its commits, its runs, its billing), doesn't stop the others, and is read
   again by the next sync.
