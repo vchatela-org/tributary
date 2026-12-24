@@ -171,8 +171,8 @@
           "type": "influxdb",
           "uid": "${body}"
         },
-        "definition": "SHOW TAG VALUES FROM \"footpath_segment\" WITH KEY = \"side\" WHERE \"user\" = '$user'",
-        "query": "SHOW TAG VALUES FROM \"footpath_segment\" WITH KEY = \"side\" WHERE \"user\" = '$user'",
+        "definition": "SHOW TAG VALUES FROM \"footpath_segment\" WITH KEY = \"side\" WHERE \"run\" = '$run' AND \"user\" = '$user'",
+        "query": "SHOW TAG VALUES FROM \"footpath_segment\" WITH KEY = \"side\" WHERE \"run\" = '$run' AND \"user\" = '$user'",
         "refresh": 1,
         "sort": 1,
         "hide": 0,

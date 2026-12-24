@@ -6914,6 +6914,14 @@
               {
                 "id": "custom.axisPlacement",
                 "value": "right"
+              },
+              {
+                "id": "unit",
+                "value": "masskg"
+              },
+              {
+                "id": "decimals",
+                "value": 2
               }
             ]
           },
@@ -7512,12 +7520,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Bone %"
+              "options": "Bone"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "percent"
+                "value": "masskg"
               },
               {
                 "id": "decimals",
@@ -7593,7 +7601,7 @@
           },
           "rawQuery": true,
           "resultFormat": "table",
-          "query": "SELECT \"source\" AS \"Source\", \"weight_kg\" AS \"Weight\", \"bmi\" AS \"BMI\", \"body_fat_pct\" AS \"Fat %\", \"muscle_pct\" AS \"Muscle %\", \"body_water_pct\" AS \"Water %\", \"protein_pct\" AS \"Protein %\", \"bone_pct\" AS \"Bone %\", \"visceral_fat\" AS \"Visceral\", \"bmr_kcal\" AS \"BMR\", \"body_age\" AS \"Body age\" FROM \"body_composition\" WHERE \"user\" = '$user' AND \"source\" =~ /^${source:regex}$/ AND $timeFilter ORDER BY time DESC LIMIT 100"
+          "query": "SELECT \"source\" AS \"Source\", \"weight_kg\" AS \"Weight\", \"bmi\" AS \"BMI\", \"body_fat_pct\" AS \"Fat %\", \"muscle_pct\" AS \"Muscle %\", \"body_water_pct\" AS \"Water %\", \"protein_pct\" AS \"Protein %\", \"bone_pct\" AS \"Bone\", \"visceral_fat\" AS \"Visceral\", \"bmr_kcal\" AS \"BMR\", \"body_age\" AS \"Body age\" FROM \"body_composition\" WHERE \"user\" = '$user' AND \"source\" =~ /^${source:regex}$/ AND $timeFilter ORDER BY time DESC LIMIT 100"
         }
       ]
     }

@@ -1833,7 +1833,7 @@
           "measurement": "StrengthExerciseSet",
           "orderByTime": "ASC",
           "policy": "default",
-          "query": "SELECT COUNT(dvol) AS Workouts FROM (SELECT SUM(vol) AS dvol FROM (SELECT \"Reps\"*\"Weight_kg\" AS vol FROM \"StrengthExerciseSet\" WHERE \"Weight_kg\" > 0 AND \"ExerciseLabel\" != 'ROW/INDOOR_ROW' AND \"ExerciseCategory\" != 'RUN' AND $timeFilter) GROUP BY time(1d) fill(none) tz('$tz')) GROUP BY time(1w, -3d) fill(0) tz('$tz')",
+          "query": "SELECT COUNT(dvol) AS Workouts FROM (SELECT SUM(vol) AS dvol FROM (SELECT \"Reps\"*\"Weight_kg\" AS vol FROM \"StrengthExerciseSet\" WHERE \"Weight_kg\" > 0 AND \"ExerciseLabel\" != 'ROW/INDOOR_ROW' AND \"ExerciseCategory\" != 'RUN' AND $timeFilter) GROUP BY time(1d) fill(none) tz('$tz')) WHERE $timeFilter GROUP BY time(1w, -3d) fill(0) tz('$tz')",
           "rawQuery": true,
           "refId": "A",
           "resultFormat": "time_series",
