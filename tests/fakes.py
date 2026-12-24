@@ -923,7 +923,8 @@ class FakeGitHub:
     """GitHub's REST and GraphQL APIs as the connector calls them: a bearer
     token per owner (`tokens`, token -> owner), lists paged by `page_size`
     (page / per_page), commits filtered by `since` (on the author's time here)
-    and paged by `after`, billing reports by year and month. `fail[path] =
+    and paged by `after`, billing reports by year and month, at most
+    `search_max` runs per `created` search (then empty pages). `fail[path] =
     [(code, headers), ...]` answers those first. Records every call as
     (method, path, params, owner of the token)."""
 
@@ -935,6 +936,10 @@ class FakeGitHub:
         self.fail: Dict[str, List[Tuple[int, Dict[str, str]]]] = {}
         # X-RateLimit-Remaining on every answer, when set.
         self.remaining: Optional[str] = None
+        self.search_max = 1000
+        # Runs beyond the ones of GITHUB_RUNS, and commits, by (owner, repository).
+        self.more_runs: Dict[Tuple[str, str], List[Dict]] = {}
+        self.more_commits: Dict[Tuple[str, str], List[Dict]] = {}
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -1005,13 +1010,14 @@ class FakeGitHub:
             return {"total_count": len(GITHUB_WORKFLOWS.get((parts[1], parts[2]), [])),
                     "workflows": self._page(GITHUB_WORKFLOWS.get((parts[1], parts[2]), []), params)}
         if parts[0] == "repos" and parts[1] == scope and parts[3:] == ["actions", "runs"]:
-            runs = GITHUB_RUNS.get((parts[1], parts[2]), [])
+            runs = sorted(GITHUB_RUNS.get((parts[1], parts[2]), []) + self.more_runs.get((parts[1], parts[2]), []),
+                          key=lambda run: -_epoch(run["created_at"]))
             if params.get("created"):
                 start, _, end = params["created"].partition("..")
                 runs = [run for run in runs
                         if (not start or _epoch(run["created_at"]) >= _epoch(start))
                         and (not end or _epoch(run["created_at"]) <= _epoch(end))]
-            return {"total_count": len(runs), "workflow_runs": self._page(runs, params)}
+            return {"total_count": len(runs), "workflow_runs": self._page(runs[:self.search_max], params)}
         if parts[0] == "repos" and parts[1] == scope and parts[3:5] == ["actions", "runs"] \
                 and parts[6:] == ["jobs"]:
             jobs = GITHUB_JOBS.get(int(parts[5]), [])
@@ -1025,6 +1031,7 @@ class FakeGitHub:
         commits = GITHUB_COMMITS.get((variables["owner"], variables["name"]), [])
         if commits is None:
             return {"data": {"repository": {"defaultBranchRef": None}}}
+        commits = commits + self.more_commits.get((variables["owner"], variables["name"]), [])
         if variables.get("since"):
             commits = [c for c in commits if _epoch(c["authoredDate"]) >= _epoch(variables["since"])]
         start = int(variables.get("after") or 0)

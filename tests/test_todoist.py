@@ -306,10 +306,20 @@ def test_parsing_edges():
     assert todoist._duration_minutes({"amount": 2, "unit": "day"}) == 2880
     assert todoist._duration_minutes({"amount": "45", "unit": "minute"}) == 45
     assert [todoist._duration_minutes(x) for x in (None, {}, {"amount": None}, "30")] == [None] * 4
-    assert todoist._due_date({"date": "2026-10-01T17:00:00"}) == date(2026, 10, 1)
-    assert [todoist._due_date(x) for x in (None, {}, {"date": "someday"}, "2026-10-01")] == [None] * 4
+    assert todoist._due_date({"date": "2026-10-01"}, PARIS) == date(2026, 10, 1)
+    assert todoist._due_date({"date": "2026-10-01T23:30:00"}, PARIS) == date(2026, 10, 1)  # floating: local
+    assert [todoist._due_date(x, PARIS) for x in (None, {}, {"date": "someday"}, "2026-10-01")] == [None] * 4
     assert todoist.stats_fields({"karma": True, "completed_count": 1.5, "goals": {"daily_goal": "5"}}) == {}
     assert todoist.stats_fields(TODOIST_STATS)["karma"] == 1234.5
+
+
+def test_a_due_time_with_a_fixed_zone_is_late_by_the_local_date():
+    """Todoist gives it in UTC: 00:30 on the 2nd in Paris is the 1st in UTC,
+    and a task done that morning is on time."""
+    task = {"id": "t-1", "completed_at": "2026-10-02T06:00:00Z",
+            "due": {"date": "2026-10-01T22:30:00.000000Z", "timezone": "Europe/Paris"}}
+    point, = todoist.task_points([task], {}, {}, PARIS, False)
+    assert point.fields["late_days"] == 0
 
 
 def test_local_midnight_follows_daylight_saving():

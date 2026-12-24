@@ -9,7 +9,8 @@ Audiobookshelf 2.37.
 
 1. In Audiobookshelf, create an API key for the user whose listening you
    want: *Settings → API Keys → Add API Key* (an admin can create one for
-   any user). Give it no expiry, or remember to renew it.
+   any user). Give it no expiry, or remember to renew it. The user's old
+   token won't do: Audiobookshelf 3 refuses it (401).
 2. Set:
 
    | Variable | |
@@ -79,6 +80,6 @@ when set, `user`.
 token, and every session's device info carries an IP address. Tributary
 keeps none of it: each answer is reduced to the few values a point needs as
 soon as it is read, the payloads are never stored, and the cursor holds
-timestamps and opaque ids only (recent sessions, books finished without a
-date). The API key lives in the environment only, never in a log, the
-database or an API answer. Tests check all of this.
+timestamps and opaque ids only (recent sessions, finished books). The API
+key lives in the environment only, never in a log, the database or an API
+answer. Tests check all of this.

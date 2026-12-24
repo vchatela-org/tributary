@@ -260,8 +260,12 @@ Check it, read the counts, import.
   fields the API would write (checked on a real account: every workout,
   cycle and sleep equal to the API's, but for the offsets below).
 - **The time zone.** A sleep written whole takes its offset from the zone the
-  export names (`Europe/Paris`), at its start. WHOOP's API was seen giving
-  `+02:00` all winter for such nights: the export's is the right one.
+  export names (`Europe/Paris`), at its start. WHOOP's API gives the offset
+  that zone has on the day it is asked, so winter nights read in summer come
+  with `+02:00`: when it is the offset `TRIBUTARY_TZ` has that day, Tributary
+  writes the one `TRIBUTARY_TZ` had that night instead (`tz_offset_min`,
+  `bedtime_min`, `wake_min`). The offset of a trip to another zone is kept as
+  WHOOP gives it.
 - **The hypnogram** is `sleep_events.csv`, flattened like Sleep as Android's
   (awake over REM over deep over light); its brief *disturbances* count as
   awake, as WHOOP counts them (the segments then add up to WHOOP's own light,

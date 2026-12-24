@@ -18,8 +18,8 @@ Privacy: /api/me also returns the user's old non-expiring token and email,
 and a session's deviceInfo carries an IP address. None of it is kept: each
 response is reduced to the few values a point needs as soon as it is read,
 and nothing of the payloads is stored. The cursor holds timestamps and
-opaque ids: the recent sessions', and those of the few books finished
-without a date (with the time chosen for them).
+opaque ids: the recent sessions', the finished books', and those of the few
+finished without a date (with the time chosen for them).
 
 Mapping:
   reading_session  one per session, at its start. minutes = timeListening
@@ -34,7 +34,9 @@ Mapping:
                    for an episode), at finishedAt, else at its lastUpdate
                    when first seen -- kept from then on, as lastUpdate moves
                    with any later progress. Whenever a finished book is new
-                   or changed, all of them are written again: books finished
+                   or changed (told by its id and lastUpdate: one finished
+                   offline comes with the device's own, older than others
+                   seen before it), all of them are written again: books finished
                    in the same second share a point (count summed), which a
                    lone rewrite would otherwise overwrite with count=1.
 Times are epoch milliseconds, UTC.
@@ -304,7 +306,7 @@ class AudiobookshelfConnector(Connector):
 
     def sync(self, cursor: Any) -> SyncResult:
         cursor = cursor if isinstance(cursor, dict) else {}
-        progress_since = int(_number(cursor.get("progress_updated_at")))
+        known = cursor.get("finished") if isinstance(cursor.get("finished"), dict) else {}
         undated = cursor.get("undated_finished") if isinstance(cursor.get("undated_finished"), dict) else {}
         undated = dict(undated)
 
@@ -312,13 +314,11 @@ class AudiobookshelfConnector(Connector):
         if not isinstance(me, dict) or "id" not in me:
             raise ConnectorError("Unexpected answer from Audiobookshelf on /api/me.")
         finished = _finished_books(me)
-        newest_progress = max([progress_since] + [int(_number(p.get("lastUpdate")))
-                                                  for p in me.get("mediaProgress") or [] if isinstance(p, dict)])
         del me  # holds the user's token and email: gone before anything else runs
 
         sessions, session_cursor = self._sessions(cursor)
         listened = [s for s in sessions if s["seconds"] > 0 and _ms(s["startedAt"])]
-        changed_books = [b for b in finished if b["lastUpdate"] > progress_since]
+        changed_books = [b for b in finished if known.get(b["libraryItemId"]) != b["lastUpdate"]]
         # All finished books, or none: see book_finished in the module docstring.
         books = finished if changed_books else []
 
@@ -352,7 +352,7 @@ class AudiobookshelfConnector(Connector):
         if changed_books:
             summary.append(f"{len(changed_books)} finished book(s) new or changed"
                            + (f" ({len(books)} finished books written)" if len(books) > len(changed_books) else ""))
-        new_cursor = {**session_cursor, "progress_updated_at": newest_progress}
+        new_cursor = {**session_cursor, "finished": {b["libraryItemId"]: b["lastUpdate"] for b in finished}}
         if undated:
             new_cursor["undated_finished"] = undated
         return SyncResult(points=points, summary=summary, cursor=new_cursor)

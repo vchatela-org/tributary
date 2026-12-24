@@ -56,7 +56,10 @@ Mapping (times in UTC seconds):
                         claims included). Fields count=1, additions, deletions.
   github_workflow_run   one per completed run, at its creation (a re-run
                         keeps that time, so its point overwrites the first
-                        attempt's). Tags owner, repository, workflow (its own
+                        attempt's; runs of one workflow and event created
+                        in the same second share a point: their counts add up,
+                        `result` and `hosted` are told of them together). Tags
+                        owner, repository, workflow (its own
                         name, from the workflow list; the run's name, which
                         may carry a pull request's title, is never read),
                         event, visibility. Fields count=1, succeeded, failed,
@@ -85,10 +88,13 @@ Mapping (times in UTC seconds):
 No commit message, title, branch, email or login is written.
 
 Cursor, per owner: when its commits, its runs and its billing were last read.
-Commits are read from then, minus TRIBUTARY_GITHUB_LOOKBACK_DAYS, and the
-whole history on a first or full run (100 a call: cheap). Runs are read the
-same way, TRIBUTARY_GITHUB_HISTORY_DAYS on a first or full run; the lookback
-reads again the runs still in progress. A run's jobs cost a call each, so
+Commits are read from then, minus COMMIT_LOOKBACK_DAYS (GitHub filters them by
+their commit date, and a merge commit brings in commits made days before it),
+and the whole history on a first or full run (100 a call: cheap). Runs are read
+from then, minus TRIBUTARY_GITHUB_LOOKBACK_DAYS, and
+TRIBUTARY_GITHUB_HISTORY_DAYS on a first or full run; the lookback reads again
+the runs still in progress. A run's jobs cost a call each: once read, they are
+not read again unless the run has changed since (a re-run), and
 TRIBUTARY_GITHUB_MAX_JOBS_RUNS of them are read per sync (and the token keeps
 a reserve of its hourly quota): what is left is read by the next sync, from
 where this one stopped. Billing is read a month at a time:
@@ -133,6 +139,15 @@ _RETRYABLE = {500, 502, 503, 504}
 # Calls of the hourly quota (5,000 for a token) left for everything else: below
 # it, a run stops reading jobs and carries on next time.
 QUOTA_RESERVE = 200
+# A search of the workflow runs (`created`) answers this many at most, and an
+# empty page after them: the older ones need another search.
+RUNS_SEARCH_MAX = 1000
+# Days of commits read again before the last run's end, at least: the `since`
+# of a branch's history is on the commit date, so a commit merged days after it
+# was made is older than the last run although it is new on the branch.
+COMMIT_LOOKBACK_DAYS = 30
+# A run finished this long before the last sync began was read whole by it.
+JOBS_SETTLED = timedelta(hours=1)
 # Conclusions counted as failed: the run did not do its job.
 FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 # A run's outcome as one number, for a table's value mappings.
@@ -222,7 +237,8 @@ class GitHubSettings(ConnectorSettings):
     # Commit authors that are agents, as a co-author or the author: emails or
     # GitHub logins, comma-separated (Claude, GitHub Copilot, OpenHands).
     agents: str = "noreply@anthropic.com,Copilot,openhands-agent"
-    # Days of commits and runs read again before the last run's end.
+    # Days of runs (and of commits, when more than COMMIT_LOOKBACK_DAYS) read
+    # again before the last run's end.
     lookback_days: int = 3
     # Days of workflow runs a first or full run reads.
     history_days: int = 30
@@ -354,8 +370,9 @@ def run_hosted(jobs: List[Dict]) -> int:
                    for job in ran))
 
 
-def run_point(run: Mapping, repo: Repo, workflow: str, hosted: int = -1) -> Optional[Point]:
-    """A completed run, at its creation; a re-run overwrites it."""
+def run_point(run: Mapping, repo: Repo, workflow: str, hosted: Optional[int] = -1) -> Optional[Point]:
+    """A completed run, at its creation; a re-run overwrites it. `hosted` None:
+    the point is there already and keeps the one it has."""
     created = parse_datetime(run.get("created_at"))
     if created is None or run.get("status") != "completed":
         return None
@@ -365,13 +382,39 @@ def run_point(run: Mapping, repo: Repo, workflow: str, hosted: int = -1) -> Opti
     fields: Dict[str, Any] = {"count": 1, "succeeded": int(conclusion == "success"),
                               "failed": int(conclusion in FAILED), "cancelled": int(conclusion == "cancelled"),
                               "attempts": max(1, _int(run.get("run_attempt"))), "duration_s": 0,
-                              "result": result, "hosted": hosted}
+                              "result": result, **({} if hosted is None else {"hosted": hosted})}
     started, updated = parse_datetime(run.get("run_started_at")), parse_datetime(run.get("updated_at"))
     if started is not None and updated is not None and updated >= started:
         fields["duration_s"] = int((updated - started).total_seconds())
     return Point(WORKFLOW_RUN, created, {"owner": repo.owner, "repository": repo.name, "workflow": workflow,
                                          "event": str(run.get("event") or ""),
                                          "visibility": "private" if repo.private else "public"}, fields)
+
+
+def merge_runs(points: List[Point]) -> List[Point]:
+    """One point per key. Runs of one workflow and event created in the same
+    second (two pushes, two labels) share one: their counts and durations add
+    up, as the core would, but `result` and `hosted` are codes, not amounts:
+    the worst result, and hosted when one of them was."""
+    groups: Dict[Tuple, List[Point]] = {}
+    for point in points:
+        groups.setdefault((point.time, tuple(sorted(point.tags.items()))), []).append(point)
+    merged = []
+    for same in groups.values():
+        first = same[0]
+        if len(same) > 1:
+            fields = {name: sum(p.fields[name] for p in same) for name in first.fields if name != "hosted"}
+            results = {p.fields["result"] for p in same}
+            fields["result"] = next(r for r in (RESULT_FAILED, RESULT_CANCELLED, RESULT_SUCCESS, RESULT_OTHER)
+                                    if r in results)
+            hosted = [p.fields.get("hosted") for p in same]
+            told = max((h for h in hosted if h is not None), default=None)
+            # One of them keeps what it has, unknown here: only a 1 is sure.
+            if told is not None and (told == 1 or None not in hosted):
+                fields["hosted"] = told
+            first = Point(first.measurement, first.time, first.tags, fields)
+        merged.append(first)
+    return merged
 
 
 def _sku(raw: Any) -> str:
@@ -613,10 +656,25 @@ class GitHubConnector(Connector):
         return names
 
     def _runs(self, account: Account, repo: Repo, since: datetime, until: datetime) -> Iterator[List[Dict]]:
-        """The runs created in [since, until], newest first."""
-        yield from self._pages(account, f"/repos/{quote(repo.owner)}/{quote(repo.name)}/actions/runs",
-                               {"created": f"{_iso(since)}..{_iso(until)}", "sort": "created",
-                                "direction": "desc"}, key="workflow_runs")
+        """The runs created in [since, until], newest first. GitHub answers
+        RUNS_SEARCH_MAX of them per search and nothing more, as if there were
+        none: the next search then ends at the oldest one read."""
+        seen = set()
+        while True:
+            found = 0
+            oldest: Optional[datetime] = None
+            for page in self._pages(account, f"/repos/{quote(repo.owner)}/{quote(repo.name)}/actions/runs",
+                                    {"created": f"{_iso(since)}..{_iso(until)}", "sort": "created",
+                                     "direction": "desc"}, key="workflow_runs"):
+                found += len(page)
+                created = [moment for run in page if (moment := parse_datetime(run.get("created_at"))) is not None]
+                oldest = min([*created, *([oldest] if oldest else [])], default=None)
+                fresh = [run for run in page if run.get("id") not in seen]
+                seen.update(run.get("id") for run in fresh)
+                yield fresh
+            if found < RUNS_SEARCH_MAX or oldest is None or _iso(oldest) == _iso(until):
+                return
+            until = oldest
 
     def _jobs(self, account: Account, repo: Repo, run: Mapping) -> List[Dict]:
         """Every job of a run, the skipped ones included."""
@@ -644,12 +702,15 @@ class GitHubConnector(Connector):
     # -- Sync ----------------------------------------------------------------
 
     def _run_points(self, account: Account, repo: Repo, since: datetime, until: datetime,
-                    read: Dict[str, Any], jobs: bool = True) -> Tuple[List[Point], int, Optional[datetime], bool]:
+                    read: Dict[str, Any], jobs: bool = True, written: Optional[datetime] = None,
+                    settled: Optional[datetime] = None) -> Tuple[List[Point], int, Optional[datetime], bool]:
         """The completed runs created in [since, until), newest first, their
         jobs read while the sync's budget (`read`) allows (`jobs`): the
         points, the runs still in progress, the creation time of the oldest
         run whose jobs were read, and whether the whole window was read (the
-        budget didn't stop it)."""
+        budget didn't stop it). A run created before `written` has its point
+        already, and one unchanged since `settled` its jobs too: what is not
+        read of them is left as it is."""
         points: List[Point] = []
         in_progress = 0
         oldest: Optional[datetime] = None
@@ -665,8 +726,11 @@ class GitHubConnector(Connector):
                     continue
                 if workflows is None:
                     workflows = self._workflows(account, repo)
-                hosted = -1
-                if jobs and not read["stopped"]:
+                hosted: Optional[int] = None if written is not None and created < written else -1
+                updated = parse_datetime(run.get("updated_at"))
+                if settled is not None and updated is not None and updated < settled:
+                    hosted = None
+                elif jobs and not read["stopped"]:
                     if (read["jobs"] >= self.settings.max_jobs_runs
                             or self._remaining.get(account.token, QUOTA_RESERVE) < QUOTA_RESERVE):
                         read["stopped"] = True
@@ -694,7 +758,7 @@ class GitHubConnector(Connector):
         cursor = dict(known)
 
         commits_until = _epoch(known.get("commits_until"))
-        since = min(commits_until, now) - timedelta(days=max(0, self.settings.lookback_days)) \
+        since = min(commits_until, now) - timedelta(days=max(COMMIT_LOOKBACK_DAYS, self.settings.lookback_days)) \
             if commits_until else None
         try:
             agents = _names(self.settings.agents)
@@ -719,7 +783,9 @@ class GitHubConnector(Connector):
         runs_since = min(runs_until, now) - timedelta(days=max(0, self.settings.lookback_days)) \
             if runs_until else now - timedelta(days=max(0, self.settings.history_days))
         history_start = now - timedelta(days=max(0, self.settings.history_days))
-        jobs_done = bool(known.get("jobs_done"))
+        jobs_done = walked = bool(known.get("jobs_done"))
+        # When a sync last read every job there was to read.
+        jobs_until = _epoch(known.get("jobs_until")) if walked else None
         floors = {name: int(floor.timestamp()) for name, floor in
                   ((name, _epoch(value)) for name, value in _dict(known.get("jobs_floors")).items())
                   if floor is not None}
@@ -740,7 +806,8 @@ class GitHubConnector(Connector):
                 oldest: Optional[datetime] = None
                 if not first_sync:
                     found, waiting, oldest, finished = self._run_points(
-                        account, repo, recent, now, read, jobs=True)
+                        account, repo, recent, now, read, written=runs_until if walked else None,
+                        settled=jobs_until - JOBS_SETTLED if jobs_until else None)
                     runs += found
                     in_progress += waiting
                 if jobs_done:
@@ -784,8 +851,12 @@ class GitHubConnector(Connector):
             if not jobs_done:
                 summary.append(f"{account.owner}: the older runs' jobs are still being read, "
                                "the next run carries on")
-            points += runs
+            points += merge_runs(runs)
             cursor["runs_until"] = int(now.timestamp())
+            if not walked:
+                cursor.pop("jobs_until", None)
+            elif not read["stopped"]:
+                cursor["jobs_until"] = int(now.timestamp())
             cursor["jobs_done"] = jobs_done
             if jobs_done:
                 cursor.pop("jobs_floors", None)

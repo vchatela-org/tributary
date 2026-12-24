@@ -264,10 +264,30 @@ def pending(record: Dict) -> bool:
     return record.get("score_state") == "PENDING_SCORE"
 
 
-def local_fields(start: datetime, end: Optional[datetime], offset: Optional[int]) -> Dict[str, int]:
+def _offset_at(moment: datetime, zone: Any) -> int:
+    return int(moment.astimezone(zone).utcoffset().total_seconds() // 60)
+
+
+def local_offsets(start: datetime, end: Optional[datetime], offset: Optional[int], home: Optional[ZoneInfo],
+                  now: datetime) -> Tuple[Optional[int], Optional[int]]:
+    """(the UTC offset at a record's start, at its end), in minutes. The API's
+    `timezone_offset` is the one its zone has when it is **read**, not when it
+    was recorded: read in summer, every winter night comes with +02:00 in
+    Paris, and the week before a clock change is rewritten an hour off by the
+    first run after it. An offset that is the one TRIBUTARY_TZ (`home`) has now
+    is a record made at home: its zone gives the true ones. Any other (a trip)
+    is kept, as the API doesn't name the zone."""
+    if offset is None or home is None or offset != _offset_at(now, home):
+        return offset, offset
+    return _offset_at(start, home), None if end is None else _offset_at(end, home)
+
+
+def local_fields(start: datetime, end: Optional[datetime], offset: Optional[int],
+                 end_offset: Optional[int] = None) -> Dict[str, int]:
     """tz_offset_min, and the contract's bedtime_min (local start, signed
     minutes from midnight: 23:30 = -30, 00:45 = 45) and wake_min (local end,
-    minutes after midnight), in the record's own offset."""
+    minutes after midnight), in the record's own offset (`end_offset`: the one
+    at its end, when the clocks changed that night)."""
     if offset is None:
         return {}
     zone = timezone(timedelta(minutes=offset))
@@ -275,17 +295,19 @@ def local_fields(start: datetime, end: Optional[datetime], offset: Optional[int]
     minutes = begin.hour * 60 + begin.minute
     fields = {"tz_offset_min": offset, "bedtime_min": minutes - 1440 if minutes >= 12 * 60 else minutes}
     if end is not None:
-        wake = end.astimezone(zone)
+        wake = end.astimezone(zone if end_offset is None else timezone(timedelta(minutes=end_offset)))
         fields["wake_min"] = wake.hour * 60 + wake.minute
     return fields
 
 
-def sleep_fields(sleep: Dict) -> Dict[str, Any]:
+def sleep_fields(sleep: Dict, home: Optional[ZoneInfo] = None, now: Optional[datetime] = None) -> Dict[str, Any]:
     """A sleep's fields (Whoops' `WhoopSleep.from_json`): its times always,
-    its stages, performance and need when scored."""
+    its stages, performance and need when scored. `home`, `now`: for a sleep
+    the API gave, TRIBUTARY_TZ and when it was read (local_offsets)."""
     start, end = parse_time(sleep.get("start")), parse_time(sleep.get("end"))
     fields: Dict[str, Any] = {"start": epoch(start)}
-    fields.update(local_fields(start, end, offset_minutes(sleep.get("timezone_offset"))))
+    offsets = local_offsets(start, end, offset_minutes(sleep.get("timezone_offset")), home, now or _now())
+    fields.update(local_fields(start, end, *offsets))
     score = scored(sleep)
     stage = score.get("stage_summary") or {}
     need = score.get("sleep_needed") or {}
@@ -445,16 +467,18 @@ def _pin(pinned: Dict[str, list], key: str, at: int, start: int, *tag: Any) -> l
 
 
 def api_points(sleeps: List[Dict], recoveries: List[Dict], cycles: List[Dict], workouts: List[Dict],
-               state: Dict[str, Any], now: Optional[datetime] = None
+               state: Dict[str, Any], now: Optional[datetime] = None, home: Optional[ZoneInfo] = None
                ) -> Tuple[List[Point], Dict[str, Any], Dict[str, int]]:
-    """(points, the new cursor, counts) for what a run read."""
+    """(points, the new cursor, counts) for what a run read, at `now`, for
+    someone living in `home` (TRIBUTARY_TZ)."""
+    now = now or _now()
     pinned = state["pinned"]
     since = dict(state["since"])
     counts = {"sleep": 0, "nap": 0, "recovery": 0, "cycle": 0, "workout": 0, "pending": 0}
     points: List[Point] = []
     waiting: Dict[str, List[int]] = {r: [] for r in RESOURCES}
     newest: Dict[str, List[int]] = {r: [] for r in RESOURCES}
-    hold_from = epoch((now or _now()) - PENDING_HOLD)
+    hold_from = epoch(now - PENDING_HOLD)
 
     def wait_for(resource: str, start: datetime) -> None:
         if epoch(start) >= hold_from:
@@ -476,7 +500,7 @@ def api_points(sleeps: List[Dict], recoveries: List[Dict], cycles: List[Dict], w
             counts["pending"] += 1
             continue
         pin = _pin(pinned["sleep"], key, epoch(end), epoch(start), int(bool(sleep.get("nap"))))
-        fields = sleep_fields(sleep)
+        fields = sleep_fields(sleep, home, now)
         recovery = recovery_of.pop(key, None)
         if recovery is not None:
             fields.update(recovery_fields(recovery))
@@ -1294,8 +1318,8 @@ class WhoopConnector(Connector):
         except whoop_api.WhoopError as exc:
             raise ConnectorError(str(exc)) from None
 
-        points, new_cursor, counts = api_points(sleeps, recoveries, cycles, workouts, state, _now())
         tz = ZoneInfo(app_settings.tz)
+        points, new_cursor, counts = api_points(sleeps, recoveries, cycles, workouts, state, _now(), tz)
         froms = [moment for moment in (lower(r) for r in RESOURCES) if moment is not None]
         since = (f"since {min(froms).astimezone(tz).date().isoformat()}" if len(froms) == len(RESOURCES)
                  else "over the whole history")
