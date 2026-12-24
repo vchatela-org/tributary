@@ -1,6 +1,5 @@
 """What the web pages and the API share: starting a run, receiving an
 upload, refusing cross-site requests."""
-import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -9,7 +8,7 @@ from fastapi import HTTPException, Request, UploadFile
 from app import connectors, refresh, runner, scheduler
 from app.config import settings
 from app.connectors.base import Connector, ConnectorError
-from app.database import SessionLocal, uploads_dir
+from app.database import SessionLocal
 
 
 def same_origin(request: Request) -> None:
@@ -69,7 +68,7 @@ def queue_upload(connector: Connector, upload: UploadFile, dry_run: bool = False
                             detail=f"{connector.label} takes {', '.join(connector.file_types)} files")
     suffix = next(t for t in connector.file_types if filename.lower().endswith(t))
     filename = connector.upload_label(filename)
-    target = uploads_dir() / f"{uuid.uuid4().hex}{suffix}"
+    target = runner.new_upload_path(suffix)
     limit = settings.max_upload_mb * 1024 * 1024
     size = 0
     with open(target, "wb") as out:
@@ -113,9 +112,11 @@ def discard_staged(connector: Connector) -> bool:
 def safe_back(request: Request, default: str = "/") -> str:
     """The page a form was posted from -- its path only, so never out of
     this app, whatever host the proxy in front of it answers on. A browser
-    reads "\\" as "/", and "//host" or "///host" as another site."""
+    reads "\\" as "/", and "//host" or "///host" as another site. Without its
+    `notice`: that one told of the write before this one."""
     referer = urlparse(request.headers.get("referer") or "")
-    back = (referer.path or default) + (f"?{referer.query}" if referer.query else "")
+    query = "&".join(part for part in referer.query.split("&") if part and not part.startswith("notice="))
+    back = (referer.path or default) + (f"?{query}" if query else "")
     if not back.startswith("/") or back.startswith("//") or "\\" in back:
         return default
     return back

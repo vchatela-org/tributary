@@ -8,8 +8,11 @@ What is pinned here:
   - every way the check can go stale is refused, with the stage dropped, rather
     than applied: another file, another setting, another user, another outcome;
   - the TTL, and a file that vanished under the row;
+  - an upload whose run a restart cut off is deleted, an unknown file is not;
   - the name stored is the masked one the run shows.
 """
+import os
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -338,6 +341,57 @@ def test_a_check_may_be_discarded_by_hand(db, steps, influx, tmp_path):
     db.commit()
     assert not path.exists() and runner.staged_upload(db, steps) is None
     assert runner.discard_staged(db, steps) is False        # nothing there: not an error
+
+
+# -- After a restart ---------------------------------------------------------------------
+
+def saved_upload(age_seconds=0.0):
+    """A file as queue_upload saves it, written that long ago."""
+    path = runner.new_upload_path(".csv")
+    path.write_bytes(b"2025-01-01,8000\n")
+    written = time.time() - age_seconds
+    os.utime(path, (written, written))
+    return path
+
+
+def test_an_upload_cut_off_by_a_restart_is_deleted(db, steps, monkeypatch):
+    """Its run was queued or going on when the process ended: no run will read
+    it, no check holds it, and it is personal data."""
+    monkeypatch.setattr(scheduler, "_PROCESS_STARTED", time.time() - 60)
+    orphan = saved_upload(age_seconds=3600)
+    waiting = saved_upload()                                # uploaded since the start
+    try:
+        scheduler._startup_cleanup()
+        assert not orphan.exists()
+        assert waiting.exists()
+    finally:
+        waiting.unlink(missing_ok=True)
+
+
+def test_the_startup_cleanup_keeps_a_checked_upload(db, steps, influx, monkeypatch):
+    monkeypatch.setattr(scheduler, "_PROCESS_STARTED", time.time() - 60)
+    path = saved_upload(age_seconds=3600)
+    assert runner.run(db, steps, trigger="upload", dry_run=True, file=str(path), filename="steps.csv").status == "ok"
+    scheduler._startup_cleanup()
+    assert path.exists()
+    assert runner.promote(db, steps).status == "ok"         # still importable
+
+
+def test_the_startup_cleanup_leaves_files_it_does_not_know(db, steps, monkeypatch):
+    """Only files named as uploads by this version go: not one that an earlier
+    version saved (32 hexadecimal digits), nor a file somebody put there."""
+    monkeypatch.setattr(scheduler, "_PROCESS_STARTED", time.time() - 60)
+    unknown = [uploads_dir() / name for name in ("0123456789abcdef0123456789abcdef.csv", "mine.zip")]
+    hour_ago = time.time() - 3600
+    for path in unknown:
+        path.write_bytes(b"x")
+        os.utime(path, (hour_ago, hour_ago))
+    try:
+        scheduler._startup_cleanup()
+        assert all(path.exists() for path in unknown)
+    finally:
+        for path in unknown:
+            path.unlink(missing_ok=True)
 
 
 # -- What is stored ---------------------------------------------------------------------
