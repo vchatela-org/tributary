@@ -15,6 +15,7 @@ from app.points import encode
 
 PARIS = ZoneInfo("Europe/Paris")
 C = wm.constants()
+DAY = 86400
 
 
 def night(day: int, asleep_h=7.0, in_bed_h=7.5, hrv=None, start_hour=23, month_start=date(2026, 1, 1)):
@@ -163,6 +164,8 @@ def test_a_night_with_too_little_sleep_or_an_early_end_looks_cut_short():
     # Enough sleep but ending more than 3 h before the usual wake-up (an early night is fine).
     assert wm.cut_short(night(9, asleep_h=4.6, in_bed_h=4.8, start_hour=22), usual, PARIS)
     assert not wm.cut_short(night(9, asleep_h=7.0, in_bed_h=7.5, start_hour=21), usual, PARIS)
+    # A long lie-in, past noon: late, not early.
+    assert not wm.cut_short(night(9, asleep_h=11.0, in_bed_h=13.5), usual, PARIS)
     # Fewer than 3 nights before: nothing to compare with.
     assert not wm.cut_short(night(9, asleep_h=1.0), usual[:2], PARIS)
     assert wm.usual_asleep(usual) == 7.5 * 3600 and wm.usual_asleep(usual[:2]) is None
@@ -178,6 +181,15 @@ def test_the_wake_up_day_is_the_one_after_the_last_night_or_after_today():
     assert wm.wake_day_s(date(2026, 11, 19), at(2026, 11, 20, 11, 50), PARIS) == midnight_21
     # Past midnight, before sleeping: the wake-up is this morning's.
     assert wm.wake_day_s(date(2026, 11, 20), at(2026, 11, 21, 0, 30), PARIS) == midnight_21
+
+
+@pytest.mark.parametrize("day", [date(2026, 3, 29), date(2026, 10, 25), date(2026, 11, 21)])
+def test_the_wake_up_is_at_its_clock_time_when_the_clocks_change_that_night(day):
+    """The dashboard adds the wake-up's clock time to `wake_day_s`."""
+    before = day - timedelta(days=1)
+    now = int(datetime(before.year, before.month, before.day, 20, tzinfo=PARIS).timestamp())
+    wake = datetime.fromtimestamp(wm.wake_day_s(before, now, PARIS) + 7 * 3600, PARIS)
+    assert (wake.date(), wake.hour, wake.minute) == (day, 7, 0)
 
 
 def test_constants_override_only_known_keys():
@@ -207,7 +219,9 @@ class FakeStore:
             n = night(d, asleep_h=6.5 + (d % 3) * 0.5, in_bed_h=8.0, hrv=45.0 + d, month_start=first)
             self.whoop.append({"time": n.end, "start": n.start, "asleep_s": int(n.asleep), "in_bed_s": int(n.in_bed),
                                "hrv_rmssd_ms": n.hrv, "resting_hr": 52.0})
-            self.strain.append({"time": n.start, "strain": 6.0 + d % 5})
+            # WHOOP's own: a cycle has a length once it is over.
+            self.strain.append({"time": n.start, "strain": 6.0 + d % 5,
+                                **({"duration_s": DAY} if d < 1 + days else {})})
             self.fitbit.append({"time": n.start, "minutesAsleep": int(n.asleep / 60) + 20,
                                 "minutesInBed": int(n.in_bed / 60), "minutesToFallAsleep": 5})
             midnight = int(datetime.combine(n.key, datetime.min.time(), PARIS).timestamp())
@@ -275,7 +289,9 @@ def test_a_run_writes_a_night_per_input_and_one_plan(model):
     # Fitbit's cycles get a strain from the heart rate; the last one is the strain so far.
     fitbit = sorted((p for p in nights if p.tags["input"] == "fitbit"), key=lambda p: p.time)
     assert all("day_strain" in p.fields for p in fitbit)
-    assert fitbit[-1].fields["day_complete"] == 0 and fitbit[0].fields["day_complete"] == 1
+    whoop = sorted((p for p in nights if p.tags["input"] == "whoop"), key=lambda p: p.time)
+    for device in (fitbit, whoop):
+        assert [p.fields["day_complete"] for p in device] == [1] * 11 + [0]
     # The planner's point says how fresh it is.
     for plan in plans:
         f = plan.fields
@@ -389,3 +405,16 @@ def test_a_night_its_source_finished_later_replaces_the_one_cut_short(model, inf
     end = last["time"] + whole["minutesInBed"] * 60
     assert ends("fitbit") == before + [end] and ends("fitbit", "whoop_model_tonight") == [end]
     assert ends("whoop") == whoop and ends("fitbit", user="other") == [cut]
+
+
+def test_a_night_cut_before_midnight_is_replaced_by_the_one_that_ends_the_next_day(model, monkeypatch):
+    """First read as 23:00 to 23:50, then whole, to 06:30: the first end is on the
+    day before, a date with no other night. It is inside the night, so it goes; the
+    points around the night stay."""
+    connector, _store = model
+    last = night(9)
+    cut, morning_before, after = last.start + 50 * 60, last.start - 16 * 3600, last.end + 20 * 3600
+    monkeypatch.setattr(connector, "_select", lambda database, statement: [
+        {"time": moment} for moment in (morning_before, cut, last.end, after)])
+    assert {(r.measurement.name, int(r.time.timestamp())) for r in connector._replaced("fitbit", [last], last)} == {
+        ("whoop_model", cut), ("whoop_model_tonight", cut)}
