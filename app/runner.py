@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app import influxdb
 from app.config import settings
-from app.connectors.base import Connector, ConnectorError, FileImport, Span
+from app.connectors.base import Connector, ConnectorError, FileImport, Replaced, Span
 from app.influxdb import InfluxError
 from app.models import Cursor, StagedUpload, SyncRun, utcnow
 from app.points import Point, WrittenPoint, encode
@@ -285,10 +285,10 @@ def _upload_drop(connector: Connector, imported: FileImport) -> Drop:
 
 def collect(connector: Connector, state: Dict[str, Any], full: bool = False, file: Optional[str] = None,
             filename: Optional[str] = None
-            ) -> Tuple[List[Point], List[str], Optional[Dict[str, Any]], Drop, List[str]]:
+            ) -> Tuple[List[Point], List[str], Optional[Dict[str, Any]], Drop, List[str], List[Replaced]]:
     """(points, summary, new cursor state -- None to keep it as is --, what
     of the connector's own series to drop before writing, the parts of the
-    source that failed)."""
+    source that failed, the points to delete after writing)."""
     if file:
         label = connector.upload_label(filename or Path(file).name)
         imported = _import(connector, Path(file), label)
@@ -300,7 +300,7 @@ def collect(connector: Connector, state: Dict[str, Any], full: bool = False, fil
         # raises before this when the file holds nothing to write back, so the
         # series is never left empty.
         return (imported.points, [f"Imported {label}"] + list(imported.summary), None,
-                _upload_drop(connector, imported), [])
+                _upload_drop(connector, imported), [], [])
 
     if not connector.is_configured():
         raise ConnectorError(connector.setup_hint()
@@ -308,6 +308,7 @@ def collect(connector: Connector, state: Dict[str, Any], full: bool = False, fil
     points: List[Point] = []
     summary: List[str] = []
     errors: List[str] = []
+    replaced: List[Replaced] = []
     new_state = dict(state)
     rebuild: Drop = None
 
@@ -316,6 +317,7 @@ def collect(connector: Connector, state: Dict[str, Any], full: bool = False, fil
         points.extend(result.points)
         summary.extend(result.summary)
         errors.extend(result.errors)
+        replaced.extend(result.replaced)
         new_state["sync"] = result.cursor
 
     if connector.watch_dir is not None:
@@ -335,7 +337,7 @@ def collect(connector: Connector, state: Dict[str, Any], full: bool = False, fil
             points.extend(_import(connector, connector.watch_dir / name, name).points)
         new_state["files"] = {name: list(sig) for name, sig in files.items()}
 
-    return points, summary, new_state, rebuild, errors
+    return points, summary, new_state, rebuild, errors, replaced
 
 
 # ────────────────────────────────────────────────
@@ -396,6 +398,15 @@ def _write(connector: Connector, lines: Dict[str, List[str]], rebuild: Drop
             else:
                 expired += dropped
     return written, expired, refused
+
+
+def _delete_replaced(connector: Connector, replaced: List[Replaced]) -> None:
+    """After the write, never before: a run that fails in between leaves a point
+    too many, not one too few, and the next run finds it again."""
+    for measurement, tags, moment in replaced:
+        own = {**({"source": connector.source} if measurement.tagged_source else {}),
+               **({"user": settings.influxdb_user} if measurement.tagged_user else {})}
+        influxdb.delete_point(measurement.database, measurement.name, {**own, **tags}, moment)
 
 
 def _preview(lines: Dict[str, List[str]]) -> str:
@@ -482,7 +493,7 @@ def run(db: Session, connector: Connector, trigger: str = "schedule", dry_run: b
         if not dry_run and not influxdb.is_configured():
             raise ConnectorError("InfluxDB is not configured: set TRIBUTARY_INFLUXDB_URL (a dry run works without).")
         state = load_cursor(db, connector.key)
-        points, summary, new_state, rebuild, errors = collect(connector, state, full, file, filename)
+        points, summary, new_state, rebuild, errors, replaced = collect(connector, state, full, file, filename)
         written: List[WrittenPoint] = []
         lines = encode(points, connector.source, settings.influxdb_user, settings.tz, written=written)
         if stage is not None and not dry_run:
@@ -519,6 +530,8 @@ def run(db: Session, connector: Connector, trigger: str = "schedule", dry_run: b
                              connector.upload_label(filename or Path(file).name), lines, record.id)
         else:
             written, expired, refused = _write(connector, lines, rebuild)
+            if not refused:
+                _delete_replaced(connector, replaced)
             record.points = sum(written.values())
             record.stats_json = json.dumps(written)
             if total or rebuild is not None:

@@ -79,7 +79,7 @@ from pydantic_settings import SettingsConfigDict
 
 from app import influxdb
 from app.config import settings as app_settings
-from app.connectors.base import Connector, ConnectorError, ConnectorSettings, SyncResult
+from app.connectors.base import Connector, ConnectorError, ConnectorSettings, Replaced, SyncResult
 from app.points import Measurement, Point
 
 PREFIX = "TRIBUTARY_WHOOP_MODEL_"
@@ -710,6 +710,30 @@ class WhoopModelConnector(Connector):
             points.append(Point(TONIGHT, datetime.fromtimestamp(last.end, timezone.utc), {"input": name}, fields))
         return points
 
+    def _replaced(self, name: str, nights: List[Night], last: Optional[Night]) -> List[Replaced]:
+        """The points earlier runs wrote for these nights at another end: a source
+        may give a night cut short and finish it hours later (`cut_short`), and a
+        point is stamped at the night's end. A night is a device's only one of its
+        date, so any other point of that date is an earlier reading of it. The
+        planner's: of the `last` night only, its history is not rewritten."""
+        user = influxdb.quote(app_settings.influxdb_user or "")
+        out: List[Replaced] = []
+        for measurement, column, written in ((MODEL, "need_s", nights), (TONIGHT, "base_s", [last] if last else [])):
+            if not written:
+                continue
+            ends = {n.key: n.end for n in written}
+            try:
+                rows = self._select(measurement.database, (
+                    f"SELECT \"{column}\" FROM \"{measurement.name}\" WHERE \"source\" = {influxdb.quote(self.source)} "
+                    f"AND \"user\" = {user} AND \"input\" = {influxdb.quote(name)} "
+                    f"AND time >= {_lit(min(ends.values()) - DAY)} AND time < {_lit(max(ends.values()) + DAY)}"))
+            except influxdb.InfluxError:
+                continue  # no such database: nothing written yet
+            for moment in (int(r["time"]) for r in rows):
+                if ends.get(self._local(moment), moment) != moment:
+                    out.append(Replaced(measurement, {"input": name}, datetime.fromtimestamp(moment, timezone.utc)))
+        return out
+
     def sync(self, cursor: Any) -> SyncResult:
         if not influxdb.is_configured():
             raise ConnectorError("It reads InfluxDB: set TRIBUTARY_INFLUXDB_URL.")
@@ -721,6 +745,7 @@ class WhoopModelConnector(Connector):
         lookback = max(0, self.settings.lookback_days) * DAY
         points: List[Point] = []
         summary: List[str] = []
+        replaced: List[Replaced] = []
         for name in names:
             if name in state:
                 write_from = int(state[name]) - lookback
@@ -742,6 +767,8 @@ class WhoopModelConnector(Connector):
                 window = self.points_for(name, device, c, base_s, t, u, plan=u > now, now=now)
                 points.extend(window)
                 count += sum(1 for p in window if p.measurement is MODEL)
+                rewritten = [n for n in device.nights if t <= n.end < u]
+                replaced += self._replaced(name, rewritten, rewritten[-1] if rewritten and u > now else None)
                 ends = [n.end for n in device.nights if n.end < u]
                 if ends:
                     last_end = max(last_end or 0, max(ends))
@@ -749,4 +776,5 @@ class WhoopModelConnector(Connector):
             if last_end:
                 state[name] = last_end
             summary.append(f"{name}: {count} nights")
-        return SyncResult(points=points, cursor=state, summary=summary or ["no input has a night yet"])
+        return SyncResult(points=points, cursor=state, summary=summary or ["no input has a night yet"],
+                          replaced=replaced)
