@@ -197,3 +197,91 @@ def test_the_thread_runs_requests_and_schedules(ticker, monkeypatch, db):
     (first_at, first), (second_at, second) = ran
     assert first == {"trigger": "manual", "dry_run": True} and first_at - started < 0.5
     assert second == {} and second_at - started >= 0.6
+
+
+# -- The database does not answer ----------------------------------------------------------
+
+def test_the_thread_outlives_a_database_error(ticker, monkeypatch):
+    """Planning the next run fails after a scheduled run: the thread must go on.
+    Nothing would start it again, and every schedule would stop until a restart."""
+    ran, broken = [], [False]
+    last_scheduled = scheduler._last_scheduled
+
+    def flaky(session, key):
+        if broken[0]:
+            raise RuntimeError("database is locked")
+        return last_scheduled(session, key)
+
+    def run(session, connector, **options):
+        ran.append(options)
+        broken[0] = True
+        return SyncRun(connector=connector.key, status="ok", message="")
+
+    monkeypatch.setattr("app.runner.run", run)
+    monkeypatch.setattr(scheduler, "_last_scheduled", flaky)
+    monkeypatch.setattr(settings, "first_run_delay", 0.0)
+    try:
+        scheduler.reschedule("ticker")
+        thread = scheduler._thread
+        deadline = time.monotonic() + 5
+        while not ran and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert ran == [{}]
+        broken[0] = False
+        assert scheduler.request("ticker", trigger="manual")
+        while len(ran) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert ran == [{}, {"trigger": "manual"}]
+        assert thread.is_alive() and scheduler._thread is thread
+    finally:
+        scheduler.stop()
+
+
+def test_a_run_that_could_not_be_planned_again_is_not_repeated_at_once(ticker, monkeypatch):
+    """The run failed to record itself, so it still looks missed: planning it
+    again must wait, or the source would be read in a loop."""
+    ran, failures = [], [1]
+    last_scheduled = scheduler._last_scheduled
+
+    def flaky(session, key):
+        if ran and failures[0]:
+            failures[0] -= 1
+            raise RuntimeError("database is locked")
+        return last_scheduled(session, key)
+
+    monkeypatch.setattr("app.runner.run", lambda session, connector, **options: ran.append(options)
+                        or SyncRun(connector=connector.key, status="ok", message=""))
+    monkeypatch.setattr(scheduler, "_last_scheduled", flaky)
+    monkeypatch.setattr(settings, "first_run_delay", 0.0)
+    try:
+        scheduler.reschedule("ticker")
+        time.sleep(0.6)
+        assert failures == [0] and len(ran) == 1
+        assert scheduler._thread.is_alive()
+    finally:
+        scheduler.stop()
+
+
+def test_planning_is_tried_again_when_the_database_did_not_answer(ticker, monkeypatch):
+    """No deadline for lack of an answer is not "nothing scheduled": the thread
+    would wait for a request for ever."""
+    last_scheduled = scheduler._last_scheduled
+
+    def broken(session, key):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(scheduler, "_last_scheduled", broken)
+    due = {}
+    first = time.monotonic()
+    assert scheduler._next(due, first) == (None, scheduler.RETRY_SECONDS)
+    monkeypatch.setattr(scheduler, "_last_scheduled", last_scheduled)
+    assert scheduler._next(due, first) == ("ticker", 0.0)
+
+
+def test_a_source_that_cannot_tell_whether_it_is_configured_does_not_end_the_thread(ticker, monkeypatch):
+    """An OAuth source reads the database to tell."""
+    def broken():
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(ticker, "api_configured", broken)
+    scheduler._run("ticker", ())
