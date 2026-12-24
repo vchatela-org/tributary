@@ -88,6 +88,18 @@ def test_a_run_that_started_just_before_its_tick_is_not_run_again(ticker, db):
         100.0 + (24 * 60 - 20) * 60)
 
 
+def test_a_late_run_while_the_clocks_go_back_is_not_run_again(ticker, db, monkeypatch):
+    """A run missed at 02:30 and caught up at 02:06, after the clocks went back:
+    02:30 is behind it, not a run it missed again every minute."""
+    monkeypatch.setattr(ticker, "default_schedule", "30 2 * * *")
+    late = datetime(2026, 10, 25, 1, 6)                # the second 02:06 in Paris, naive UTC
+    db.add(SyncRun(connector="ticker", trigger="schedule", status="ok", started_at=late))
+    db.commit()
+    now = late + timedelta(minutes=1)
+    assert scheduler.plan(db, ticker, 100.0, 60.0, now=now) == pytest.approx(
+        100.0 + (datetime(2026, 10, 26, 1, 30) - now).total_seconds())
+
+
 def test_a_run_well_before_a_tick_does_not_stand_for_it(ticker, db):
     """A catch-up two minutes before the tick is another run: the tick still
     runs on time."""
@@ -204,15 +216,20 @@ def test_the_thread_runs_requests_and_schedules(ticker, monkeypatch, db):
 def test_the_thread_outlives_a_database_error(ticker, monkeypatch):
     """Planning the next run fails after a scheduled run: the thread must go on.
     Nothing would start it again, and every schedule would stop until a restart."""
-    ran, broken = [], [False]
+    ran, broken, refused = [], [False], []
     last_scheduled = scheduler._last_scheduled
 
     def flaky(session, key):
         if broken[0]:
+            refused.append(key)
             raise RuntimeError("database is locked")
         return last_scheduled(session, key)
 
     def run(session, connector, **options):
+        # Recorded as the real one does: planned again, the next run is tomorrow's.
+        session.add(SyncRun(connector=connector.key, trigger=options.get("trigger", "schedule"), status="ok",
+                            started_at=utcnow()))
+        session.commit()
         ran.append(options)
         broken[0] = True
         return SyncRun(connector=connector.key, status="ok", message="")
@@ -224,9 +241,9 @@ def test_the_thread_outlives_a_database_error(ticker, monkeypatch):
         scheduler.reschedule("ticker")
         thread = scheduler._thread
         deadline = time.monotonic() + 5
-        while not ran and time.monotonic() < deadline:
+        while not refused and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert ran == [{}]
+        assert ran == [{}] and refused
         broken[0] = False
         assert scheduler.request("ticker", trigger="manual")
         while len(ran) < 2 and time.monotonic() < deadline:

@@ -146,7 +146,8 @@ source rewrites the night: the finished night has another end, so the run
 writes its point there and deletes the one it wrote at the first end. `run_s`, `night_start_s`, `night_end_s` and
 `synced_s` (the device's last heart-rate sample) let the dashboard show how
 old each of them is; `wake_day_s` is the local midnight of the coming
-wake-up's day, from which it writes the bedtime as a clock time.
+wake-up's day (12 h before its noon, so that it is right on the day the clocks
+change), from which it writes the bedtime as a clock time.
 
 ## Cursor and reruns
 

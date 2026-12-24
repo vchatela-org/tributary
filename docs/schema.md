@@ -330,7 +330,7 @@ goes with it. No *local time*: a sleep carries its own local minutes
   it is, in epoch seconds: when the model ran (`run_s`), the last night's
   bounds (`night_start_s`, `night_end_s`), the device's last heart-rate sample
   (`synced_s`, not for `whoop`) and the local midnight of the coming wake-up's
-  day (`wake_day_s`); the last night's sleep (`night_asleep_s`) against the
+  day (`wake_day_s`, 12 h before its noon: the wake-up's clock time is added to it); the last night's sleep (`night_asleep_s`) against the
   median of the 14 before (`usual_asleep_s`), and `cut_short` 1 when it has
   less than 60 % of it or ends 3 h or more before the usual wake-up (its source
   had not finished it). Bedtime = wake-up − target × need ÷ efficiency −
