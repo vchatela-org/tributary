@@ -6,8 +6,8 @@ import pytest
 from app.connectors import github
 from app.connectors.base import ConnectorError
 from app.points import encode
-from tests.fakes import (GITHUB_JOBS, GITHUB_SECRETS, GITHUB_TOKEN_2, github_commit, github_job, github_run, parse,
-                         patch_numbered)
+from tests.fakes import (GITHUB_JOBS, GITHUB_REPOS, GITHUB_RUNS, GITHUB_SECRETS, GITHUB_TOKEN_2, github_commit,
+                         github_job, github_run, parse, patch_numbered)
 
 NOW = datetime(2026, 10, 14, 12, tzinfo=timezone.utc)
 BILLING = "/organizations/acme/settings/billing/usage"
@@ -234,6 +234,30 @@ def test_a_run_s_jobs_are_read_once_and_a_known_runner_is_never_unwritten(github
     assert "jobs_until" not in spent.cursor["accounts"]["acme"]
 
 
+def test_a_repository_new_to_the_token_has_its_recent_runs_read_whole(github_api, github_connector, monkeypatch):
+    """Moved in, or granted to the token: its runs are older than the last sync,
+    which never saw them, so nothing has written their runner yet."""
+    api, *others = GITHUB_REPOS["acme"]
+    runs = [("api", at("2026-10-13T22:00:00Z")), ("api", at("2026-10-13T20:00:00Z"))]
+    monkeypatch.setitem(GITHUB_REPOS, "acme", others)
+    before = github_connector.sync(cursor_at())
+    monkeypatch.setitem(GITHUB_REPOS, "acme", [api, *others])
+    # No quota left for its jobs: unknown, and still new to the next sync.
+    github_api.remaining = "100"
+    short = github_connector.sync(before.cursor)
+    assert [hosted_of(short)[run] for run in runs] == ["-1i", "-1i"]
+    github_api.remaining = None
+    after = github_connector.sync(short.cursor)
+    assert [hosted_of(after)[run] for run in runs] == ["0i", "1i"]
+    # Read once: the next sync leaves them as they are, under a new name too
+    # (its runs are already counted under the old one).
+    assert [hosted_of(github_connector.sync(after.cursor))[run] for run in runs] == [None, None]
+    monkeypatch.setitem(GITHUB_REPOS, "acme", [{**api, "name": "site"}])
+    monkeypatch.setitem(GITHUB_RUNS, ("acme", "site"), GITHUB_RUNS[("acme", "api")])
+    renamed = hosted_of(github_connector.sync(after.cursor))
+    assert renamed and set(renamed.values()) == {None}
+
+
 def test_the_jobs_walk_keeps_a_reserve_of_the_hourly_quota(github_api, github_connector):
     github_api.remaining = "100"
     result = github_connector.sync(None)
@@ -307,6 +331,7 @@ def test_a_part_that_fails_keeps_its_cursor_and_the_rest_is_written(github_api, 
     assert result.cursor["accounts"]["acme"] == {"commits_until": int(NOW.timestamp()),
                                                  "runs_until": int(NOW.timestamp()),
                                                  "jobs_done": True, "jobs_until": int(NOW.timestamp()),
+                                                 "repos": [1, 2, 3],
                                                  "usage_until": int(NOW.timestamp())}
     # A first run's billing that fails leaves it unread: the next run reads the whole year.
     github_api.fail[BILLING] = [(404, {})]

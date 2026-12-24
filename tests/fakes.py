@@ -820,11 +820,11 @@ def github_usage(day, repo, minutes, sku="Actions Linux", product="actions", uni
 
 
 GITHUB_REPOS = {
-    "acme": [{"name": "api", "visibility": "private", "fork": False},
-             {"name": "site", "visibility": "public", "fork": False},
-             {"name": "upstream", "visibility": "public", "fork": True}],
+    "acme": [{"id": 1, "name": "api", "visibility": "private", "fork": False},
+             {"id": 2, "name": "site", "visibility": "public", "fork": False},
+             {"id": 3, "name": "upstream", "visibility": "public", "fork": True}],
     # The token's own account: /user/repos, `private` and no `visibility`.
-    "dana": [{"name": "dotfiles", "private": True, "fork": False}],
+    "dana": [{"id": 4, "name": "dotfiles", "private": True, "fork": False}],
 }
 GITHUB_COMMITS = {
     ("acme", "api"): [
