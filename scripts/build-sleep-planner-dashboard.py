@@ -327,8 +327,8 @@ def build():
         ("Day strain", "The cycle that starts with the night (sleep onset to the next one): WHOOP's own for a strap; "
          "from the heart rate otherwise, a·ln(1 + Banister's TRIMP / b).",
          [app('mean("strain")', "daily_activity", BODY, night=False), model("day_strain")], "none", 1),
-        ("Sleep need", "Baseline + strain + debt − naps: the app's own sum, and the model's.",
-         [app('(mean("need_baseline_s") + mean("need_strain_s") + mean("need_debt_s") - mean("need_nap_s")) / 3600'),
+        ("Sleep need", "Baseline + strain + debt, less the naps: the app's own sum, and the model's.",
+         [app('(mean("need_baseline_s") + mean("need_strain_s") + mean("need_debt_s") + mean("need_nap_s")) / 3600'),
           model("need_s", " / 3600")], "suffix: h", 2),
         ("Sleep debt carried into the night", "The share of the nights before still owed.",
          [app('mean("need_debt_s") / 60'), model("need_debt_s", " / 60")], "suffix: min", 0),

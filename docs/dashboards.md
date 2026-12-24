@@ -242,7 +242,9 @@ axis, garmin-grafana's included.
 
 **Eaten and burned:** on fully logged food days (lunch and dinner, or at least
 3 meals), the calories eaten against every tracker's burn (a watch's resting
-and active calories, on days it was worn; a strap's day). The daily balance
+and active calories, on days it was worn; a strap's day). Days are cut at 18:00,
+so that a strap's day, which starts when you fall asleep, meets the food of the
+same day. The daily balance
 subtracts the burn of the tracker picked in *Activity from*; a day either side
 lacks stays empty.
 
