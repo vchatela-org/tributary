@@ -60,6 +60,12 @@ else
   echo "privacy-scan: WARNING — no local supplement; public patterns only, so the" >&2
   echo "privacy-scan: instance vocabulary is NOT covered by this run." >&2
 fi
+# grep answers 2 on a pattern it cannot read, which scan_stream cannot tell from "no match".
+status=0; grep -qEi -f "$PATTERNS" /dev/null || status=$?
+if (( status > 1 )); then
+  echo "privacy-scan: FAILED — a pattern of the deny-list is not a valid regular expression." >&2
+  exit 2
+fi
 echo "privacy-scan: $(wc -l < "$PATTERNS") patterns, mode ${MODE#--}"
 
 ignored() {
@@ -93,18 +99,18 @@ scan_stream() {   # scan_stream <label> ; content on stdin
 
 case "$MODE" in
   --worktree)
-    while IFS= read -r f; do
+    while IFS= read -r -d '' f; do   # -z: git quotes a name with an accent otherwise
       ignored "$f" && continue
       [[ -f "$f" ]] || continue
       scan_stream "$f" < "$f"
-    done < <(git ls-files)
+    done < <(git ls-files -z)
     ;;
 
   --staged)
-    while IFS= read -r f; do
+    while IFS= read -r -d '' f; do
       ignored "$f" && continue
       scan_stream "$f (staged)" < <(git show ":$f" 2>/dev/null || true)
-    done < <(git diff --cached --name-only --diff-filter=ACM)
+    done < <(git diff --cached --name-only -z --diff-filter=d)
     ;;
 
   --history)
