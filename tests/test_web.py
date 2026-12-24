@@ -210,6 +210,20 @@ def test_a_refused_write_returns_to_the_page_with_the_reason(client, steps, no_t
     assert "5 fields" in client.get(bad.headers["location"]).text
 
 
+def test_a_write_that_succeeds_clears_the_last_refusal(client, no_thread):
+    """The page posting it still carries the reason the one before was refused
+    in its address: only that goes, not the page's filters."""
+    url = "/connectors/audiobookshelf/schedule"
+    referer = "https://tributary.example/runs?connector=audiobookshelf&notice=5+fields"
+    saved = client.post(url, data={"preset": "custom", "custom": "10 3 * * *"}, follow_redirects=False,
+                        headers={"referer": referer})
+    assert saved.headers["location"] == "/runs?connector=audiobookshelf"
+    # Refused again: the new reason, once.
+    bad = client.post(url, data={"preset": "custom", "custom": "nope"}, follow_redirects=False,
+                      headers={"referer": referer})
+    assert bad.headers["location"].count("notice=") == 1
+
+
 # -- The schedule editor -----------------------------------------------------------------
 
 def test_the_editor_saves_a_custom_expression(client, abs_api, no_thread):
@@ -329,6 +343,7 @@ def test_the_form_checks_the_file_first_and_stays_on_the_page(client, steps, no_
     assert options["trigger"] == "upload" and options["dry_run"] is True
     saved = options.pop("file")
     assert Path(saved).parent == uploads_dir() and os.path.exists(saved)
+    assert Path(saved).name.startswith(runner.UPLOAD_PREFIX)  # what the startup cleanup knows it by
 
 
 def test_a_check_is_kept_and_its_import_needs_no_second_upload(client, steps, influx, db, no_thread):

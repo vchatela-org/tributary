@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import uuid
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,6 +26,7 @@ from sqlalchemy.orm import Session
 from app import influxdb
 from app.config import settings
 from app.connectors.base import Connector, ConnectorError, FileImport, Replaced, Span
+from app.database import uploads_dir
 from app.influxdb import InfluxError
 from app.models import Cursor, StagedUpload, SyncRun, utcnow
 from app.points import Point, WrittenPoint, encode
@@ -32,6 +34,9 @@ from app.points import Point, WrittenPoint, encode
 logger = logging.getLogger(__name__)
 
 PREVIEW_MAX_LINES = 2000
+# How the name of an uploaded file starts (new_upload_path). purge_orphans
+# deletes by this name only: a file without it is not known to be an upload.
+UPLOAD_PREFIX = "upload-"
 
 # What a run drops of the connector's own series before writing: None for
 # nothing, else {measurement name: the days to replace, None for all of it}.
@@ -143,6 +148,26 @@ def purge_staged(db: Session, ttl_hours: Optional[float] = None) -> int:
         if not Path(row.path).exists() or (row.created_at is not None and row.created_at < cutoff):
             db.delete(row)
             _unlink(row.path)
+            dropped += 1
+    return dropped
+
+
+def new_upload_path(suffix: str) -> Path:
+    """Where to save an upload until its run has read it."""
+    return uploads_dir() / f"{UPLOAD_PREFIX}{uuid.uuid4().hex}{suffix}"
+
+
+def purge_orphans(db: Session, before: float) -> int:
+    """Delete the uploads no run will read any more: saved before `before` (this
+    process' start, epoch seconds) and not held by a check. A restart forgets the
+    queue and cuts the current run, so nothing else would ever delete them, and
+    they hold personal data. Any other file in the folder is left alone, an
+    upload saved by a version from before UPLOAD_PREFIX included."""
+    held = {Path(row.path).name for row in db.query(StagedUpload).all()}
+    dropped = 0
+    for path in uploads_dir().glob(f"{UPLOAD_PREFIX}*"):
+        if path.name not in held and path.is_file() and path.stat().st_mtime < before:
+            _unlink(path)
             dropped += 1
     return dropped
 
