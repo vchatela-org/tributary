@@ -70,7 +70,7 @@ at each input's first night, in windows of WINDOW_DAYS.
 """
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from zoneinfo import ZoneInfo
@@ -375,9 +375,10 @@ def tonight(rows: List[Row], c: Dict[str, Any], strain_so_far: Optional[float]) 
 
 
 def _wake_minute(n: Night, tz: ZoneInfo) -> int:
-    """The night's end as minutes after the noon before it (no wrap at midnight)."""
+    """The night's end as minutes after 18:00 the day before (no wrap at midnight,
+    nor at noon, which a long lie-in can pass)."""
     local = datetime.fromtimestamp(n.end, tz)
-    return (local.hour * 60 + local.minute - 720) % 1440
+    return (local.hour * 60 + local.minute - 18 * 60) % 1440
 
 
 def usual_asleep(before: List[Night]) -> Optional[float]:
@@ -397,10 +398,12 @@ def cut_short(last: Night, before: List[Night], tz: ZoneInfo) -> bool:
 def wake_day_s(key: date, now: int, tz: ZoneInfo) -> int:
     """Local midnight of the coming wake-up's day: the day after the last night,
     or after today once the morning is past (the last night not synced yet); a
-    run between midnight and 6 am plans the night it is in."""
+    run between midnight and 6 am plans the night it is in. The dashboard adds
+    the wake-up's clock time to it, so it is 12 h before that day's noon: an
+    hour off midnight on the day the clocks change."""
     run_day = datetime.fromtimestamp(now - 6 * 3600, tz).date()
     day = max(key, run_day) + timedelta(days=1)
-    return int(datetime.combine(day, datetime.min.time(), tz).timestamp())
+    return int(datetime.combine(day, time(12), tz).timestamp()) - DAY // 2
 
 
 # ────────────────────────────────────────────────
@@ -568,13 +571,13 @@ class WhoopModelConnector(Connector):
                                     r.get("hrv_rmssd_ms"), r.get("resting_hr"), optimal))
         device = Device(nights=self._keep_longest(nights))
         # A WHOOP cycle starts at sleep onset (the evening before): its day is
-        # that night's wake date.
-        for r in self._select("BodyStats", "SELECT \"strain\" FROM \"daily_activity\" WHERE \"source\" = 'whoop'"
+        # that night's wake date. It has a length once it is over.
+        for r in self._select("BodyStats", "SELECT \"strain\", \"duration_s\" FROM \"daily_activity\" WHERE \"source\" = 'whoop'"
                                            f"{self._user()} AND time >= {_lit(start - DAY)} AND time < {_lit(end)}"):
             if r.get("strain") is not None:
                 key = self._local(int(r["time"]) + 12 * 3600)
                 device.strain[key] = float(r["strain"])
-                device.complete[key] = True
+                device.complete[key] = r.get("duration_s") is not None
         return device
 
     def _read_fitbit(self, start: int, end: int) -> Device:
@@ -714,7 +717,8 @@ class WhoopModelConnector(Connector):
         """The points earlier runs wrote for these nights at another end: a source
         may give a night cut short and finish it hours later (`cut_short`), and a
         point is stamped at the night's end. A night is a device's only one of its
-        date, so any other point of that date is an earlier reading of it. The
+        date, so any other point of that date is an earlier reading of it; so is
+        one inside the night, cut before midnight and so on the date before. The
         planner's: of the `last` night only, its history is not rewritten."""
         user = influxdb.quote(app_settings.influxdb_user or "")
         out: List[Replaced] = []
@@ -730,7 +734,8 @@ class WhoopModelConnector(Connector):
             except influxdb.InfluxError:
                 continue  # no such database: nothing written yet
             for moment in (int(r["time"]) for r in rows):
-                if ends.get(self._local(moment), moment) != moment:
+                if moment not in ends.values() and (self._local(moment) in ends
+                                                    or any(n.start < moment < n.end for n in written)):
                     out.append(Replaced(measurement, {"input": name}, datetime.fromtimestamp(moment, timezone.utc)))
         return out
 

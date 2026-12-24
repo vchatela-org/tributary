@@ -125,7 +125,10 @@ def next_runs(expr: str, tz_name: str, count: int = PREVIEW_COUNT,
     start = after or datetime.now(timezone.utc)
     if start.tzinfo is None:
         start = start.replace(tzinfo=timezone.utc)
-    return list(islice(CronSim(expr, start.astimezone(tz)), count))
+    # When the clocks go back, cronsim puts a fixed time in the first of the two
+    # equal hours, also from a start in the second one: that run is behind.
+    ahead = (moment for moment in CronSim(expr, start.astimezone(tz)) if to_utc(moment) > to_utc(start))
+    return list(islice(ahead, count))
 
 
 def next_run_after(expr: str, tz_name: str, after: Optional[datetime] = None) -> Optional[datetime]:

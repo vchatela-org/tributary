@@ -96,6 +96,19 @@ def test_the_next_runs_are_in_the_configured_time_zone():
     assert schedule.to_utc(runs[0]) == runs[0].astimezone(timezone.utc).replace(tzinfo=None)
 
 
+def test_the_next_run_is_never_in_the_past_when_the_clocks_go_back():
+    """02:00 to 03:00 comes twice on 25/10/2026 in Paris, a fixed time runs in the
+    first one. From the second one, that run is behind: the next is tomorrow's."""
+    def nexts(expr, count, *after):
+        runs = schedule.next_runs(expr, "Europe/Paris", count, after=datetime(2026, 10, *after, tzinfo=timezone.utc))
+        return [(m.day, m.hour, m.minute) for m in map(schedule.to_utc, runs)]
+    assert nexts("30 2 * * *", 2, 25, 0, 29) == [(25, 0, 30), (26, 1, 30)]   # from 02:29 CEST
+    assert nexts("30 2 * * *", 2, 25, 1, 6) == [(26, 1, 30), (27, 1, 30)]    # from 02:06 CET
+    # Every hour, or every few minutes: the second hour has its runs too.
+    assert nexts("30 * * * *", 1, 25, 1, 6) == [(25, 1, 30)]
+    assert nexts("*/20 2 * * *", 1, 25, 1, 6) == [(25, 1, 20)]
+
+
 def test_the_presets_mark_the_one_an_expression_matches():
     chosen = {p["key"] for p in schedule.presets_for("10 3 * * *") if p["chosen"]}
     assert chosen == {"daily"}
