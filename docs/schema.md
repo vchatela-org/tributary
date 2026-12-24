@@ -253,7 +253,7 @@ goes with it. No *local time*: a sleep carries its own local minutes
   sleep performance), never comparable across sources.
   - WHOOP's own: `efficiency_pct`, `consistency_pct`; `no_data_s`; the sleep
     it says was needed (`need_baseline_s` plus `need_debt_s`,
-    `need_strain_s`, `need_nap_s`, which may be negative), and, from its
+    `need_strain_s`, `need_nap_s`, negative after a nap), and, from its
     exports, `sleep_need_s` and `sleep_debt_s` (the debt carried into the
     night: `need_debt_s` as the exports round it); from its privacy export
     only, `debt_after_s` (the debt left after the sleep), `latency_s` (the

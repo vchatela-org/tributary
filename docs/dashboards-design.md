@@ -317,4 +317,7 @@ Every new dashboard has these variables, with nothing saved in them:
 - **A physiological day starts at sleep onset.** `daily_activity` is stamped
   at the start of the day it covers, usually the evening before. The steps,
   strain and calories graphs draw its points as written: one per day,
-  without regrouping by calendar day.
+  without regrouping by calendar day. Nutrition & exercise sets it against the
+  day's food, so it cuts days from 18:00 to 18:00 (`time(1d, -6h)`): that window
+  holds the food (stamped at noon), a watch's day (at midnight) and the strap's
+  day begun the evening before.

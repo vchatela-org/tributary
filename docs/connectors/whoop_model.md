@@ -83,7 +83,7 @@ app's value, over those nights.
 
 | Number | Model | Model vs app |
 |---|---|---|
-| **Sleep need** | baseline + strain term + debt − nap credit. An exact identity in WHOOP's fields (`need_baseline_s + need_strain_s + need_debt_s − need_nap_s`). | 6 min (r 0.91) |
+| **Sleep need** | baseline + strain term + debt − nap credit. An exact identity in WHOOP's fields (`need_baseline_s + need_strain_s + need_debt_s + need_nap_s`: the nap credit is stored negative, as the API gives it). | 6 min (r 0.91) |
 | strain term | `a·(S + b)^c` seconds, S = the day strain of the cycle before the night: about 3 min at strain 4, 12 at 10, 30 at 14, 75 at 20. | 1 min (r 0.99) |
 | debt | `r × max(0, need − sleep)` of the night before, consecutive nights only. r = ½, or exactly 9/14 after a night scored above 87. The debt is part of the need it is taken from, so it halves night after night instead of piling up. | 5 min (r 0.92) |
 | **Sleep performance** | `s1·min(100, sleep ÷ need %) + s2·efficiency % + s3·consistency % + s0`, within 0..100. | 3.3 (r 0.90) |

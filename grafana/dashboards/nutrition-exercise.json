@@ -744,7 +744,7 @@
       "type": "timeseries",
       "title": "Calories eaten and burned per day",
       "id": 18,
-      "description": "Fully logged food days only: lunch and dinner both logged, or at least 3 meals (a day missing a main meal would read as a fake deficit; the bars above still show it). Bars: calories eaten, from the diary picked in source. Lines: calories burned that day, each tracker from its own store, never merged. A watch: resting (dashed) plus active calories, the band between them is the activity; a day counts when the watch was worn for most of it, as resting calories cover the whole day and active ones only the time it was worn. A strap: the calories of its day, which runs from sleep to sleep and is counted on the evening it began.",
+      "description": "Fully logged food days only: lunch and dinner both logged, or at least 3 meals (a day missing a main meal would read as a fake deficit; the bars above still show it). Bars: calories eaten, from the diary picked in source. Lines: calories burned that day, each tracker from its own store, never merged. A watch: resting (dashed) plus active calories, the band between them is the activity; a day counts when the watch was worn for most of it, as resting calories cover the whole day and active ones only the time it was worn. A strap: the calories of its day, which runs from sleep to sleep. Days are cut at 18:00 here, so that a strap's day, begun the evening before, meets the food of the same day: a day is drawn at 18:00 the evening before.",
       "datasource": {
         "type": "datasource",
         "uid": "-- Mixed --"
@@ -899,7 +899,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT sum(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT sum(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "eaten"
         },
         {
@@ -910,7 +910,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "meals"
         },
         {
@@ -921,7 +921,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE (\"meal\" = 'lunch' OR \"meal\" = 'dinner') AND \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE (\"meal\" = 'lunch' OR \"meal\" = 'dinner') AND \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "lunch_dinner"
         },
         {
@@ -932,7 +932,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT max(\"total\") FROM (SELECT \"bmrKilocalories\" + \"activeKilocalories\" AS \"total\" FROM \"DailyStats\" WHERE \"activeKilocalories\" > 0 AND \"activeSeconds\" + \"highlyActiveSeconds\" + \"sedentarySeconds\" + \"sleepingSeconds\" >= 82080 AND $timeFilter) WHERE $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT max(\"total\") FROM (SELECT \"bmrKilocalories\" + \"activeKilocalories\" AS \"total\" FROM \"DailyStats\" WHERE \"activeKilocalories\" > 0 AND \"activeSeconds\" + \"highlyActiveSeconds\" + \"sedentarySeconds\" + \"sleepingSeconds\" >= 82080 AND $timeFilter) WHERE $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "burned · garmin"
         },
         {
@@ -943,7 +943,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT max(\"bmrKilocalories\") FROM \"DailyStats\" WHERE \"activeKilocalories\" > 0 AND \"activeSeconds\" + \"highlyActiveSeconds\" + \"sedentarySeconds\" + \"sleepingSeconds\" >= 82080 AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT max(\"bmrKilocalories\") FROM \"DailyStats\" WHERE \"activeKilocalories\" > 0 AND \"activeSeconds\" + \"highlyActiveSeconds\" + \"sedentarySeconds\" + \"sleepingSeconds\" >= 82080 AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "resting · garmin"
         },
         {
@@ -954,7 +954,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT sum(\"energy_kcal\") FROM \"daily_activity\" WHERE \"user\" = '$user' AND $timeFilter GROUP BY time(1d), \"source\" fill(none) tz('$tz')",
+          "query": "SELECT sum(\"energy_kcal\") FROM \"daily_activity\" WHERE \"user\" = '$user' AND $timeFilter GROUP BY time(1d, -6h), \"source\" fill(none) tz('$tz')",
           "alias": "burned · $tag_source"
         }
       ],
@@ -1008,7 +1008,7 @@
       "type": "timeseries",
       "title": "Daily balance: eaten minus burned · ${activity_from}",
       "id": 19,
-      "description": "Calories eaten minus the calories burned by the tracker picked in Activity from, on the same fully logged days as above. Above zero is a surplus, below zero a deficit. A day either side has no value for is left out, not read as zero.",
+      "description": "Calories eaten minus the calories burned by the tracker picked in Activity from, on the same fully logged days as above. Above zero is a surplus, below zero a deficit. A day either side has no value for is left out, not read as zero. As above, a day is drawn at 18:00 the evening before.",
       "datasource": {
         "type": "datasource",
         "uid": "-- Mixed --"
@@ -1083,7 +1083,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT sum(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT sum(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "eaten"
         },
         {
@@ -1094,7 +1094,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "meals"
         },
         {
@@ -1105,7 +1105,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE (\"meal\" = 'lunch' OR \"meal\" = 'dinner') AND \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT count(\"energy_kcal\") FROM \"nutrition\" WHERE (\"meal\" = 'lunch' OR \"meal\" = 'dinner') AND \"user\" = '$user' AND \"source\" = '$source' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "lunch_dinner"
         },
         {
@@ -1116,7 +1116,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT max(\"total\") FROM (SELECT \"bmrKilocalories\" + \"activeKilocalories\" AS \"total\" FROM \"DailyStats\" WHERE 'garmin' = '${activity_from}' AND \"activeKilocalories\" > 0 AND \"activeSeconds\" + \"highlyActiveSeconds\" + \"sedentarySeconds\" + \"sleepingSeconds\" >= 82080 AND $timeFilter) WHERE $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT max(\"total\") FROM (SELECT \"bmrKilocalories\" + \"activeKilocalories\" AS \"total\" FROM \"DailyStats\" WHERE 'garmin' = '${activity_from}' AND \"activeKilocalories\" > 0 AND \"activeSeconds\" + \"highlyActiveSeconds\" + \"sedentarySeconds\" + \"sleepingSeconds\" >= 82080 AND $timeFilter) WHERE $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "burned"
         },
         {
@@ -1127,7 +1127,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT sum(\"energy_kcal\") FROM \"daily_activity\" WHERE \"source\" = '${activity_from}' AND \"user\" = '$user' AND $timeFilter GROUP BY time(1d) fill(none) tz('$tz')",
+          "query": "SELECT sum(\"energy_kcal\") FROM \"daily_activity\" WHERE \"source\" = '${activity_from}' AND \"user\" = '$user' AND $timeFilter GROUP BY time(1d, -6h) fill(none) tz('$tz')",
           "alias": "burned"
         }
       ],

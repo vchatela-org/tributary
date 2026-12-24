@@ -1592,7 +1592,7 @@
             "type": "influxdb",
             "uid": "${sleep}"
           },
-          "query": "SELECT (moving_average(mean(\"asleep_s\"), 182) / 3600 - 7) * -0.283 FROM \"sleep_session\" WHERE \"source\" = '${sleep_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"asleep_s\"), 182) / 3600 - 7) * -0.283 FROM \"sleep_session\" WHERE \"source\" = '${sleep_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months sleep"
@@ -1603,7 +1603,7 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT (moving_average(mean(\"sleepTimeSeconds\"), 182) / 3600 - 7) * -0.283 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${sleep_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"sleepTimeSeconds\"), 182) / 3600 - 7) * -0.283 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${sleep_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months sleep"
@@ -1614,7 +1614,7 @@
             "type": "influxdb",
             "uid": "${fitbit}"
           },
-          "query": "SELECT (moving_average(mean(\"minutesAsleep\"), 182) / 60 - 7) * -0.283 FROM \"Sleep Summary\" WHERE \"isMainSleep\" =~ /^(True|true)$/ AND 'fitbit' = '${sleep_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"minutesAsleep\"), 182) / 60 - 7) * -0.283 FROM \"Sleep Summary\" WHERE \"isMainSleep\" =~ /^(True|true)$/ AND 'fitbit' = '${sleep_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months sleep"
@@ -1746,7 +1746,7 @@
             "type": "influxdb",
             "uid": "${sleep}"
           },
-          "query": "SELECT (moving_average(mean(\"resting_hr\"), 182) - 60) * 0.12 FROM \"sleep_session\" WHERE \"source\" = '${rhr_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"resting_hr\"), 182) - 60) * 0.12 FROM \"sleep_session\" WHERE \"source\" = '${rhr_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months rhr"
@@ -1757,7 +1757,7 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT (moving_average(mean(\"restingHeartRate\"), 182) - 60) * 0.12 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${rhr_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"restingHeartRate\"), 182) - 60) * 0.12 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${rhr_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months rhr"
@@ -1768,7 +1768,7 @@
             "type": "influxdb",
             "uid": "${fitbit}"
           },
-          "query": "SELECT (moving_average(mean(\"value\"), 182) - 60) * 0.12 FROM \"RestingHR\" WHERE 'fitbit' = '${rhr_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"value\"), 182) - 60) * 0.12 FROM \"RestingHR\" WHERE 'fitbit' = '${rhr_from}' AND time >= ${__from}ms - 364d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "6 months rhr"
@@ -1812,7 +1812,7 @@
             "type": "influxdb",
             "uid": "${sleep}"
           },
-          "query": "SELECT (moving_average(mean(\"asleep_s\"), 30) / 3600 - 7) * -0.283 FROM \"sleep_session\" WHERE \"source\" = '${sleep_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"asleep_s\"), 30) / 3600 - 7) * -0.283 FROM \"sleep_session\" WHERE \"source\" = '${sleep_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days sleep"
@@ -1823,7 +1823,7 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT (moving_average(mean(\"sleepTimeSeconds\"), 30) / 3600 - 7) * -0.283 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${sleep_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"sleepTimeSeconds\"), 30) / 3600 - 7) * -0.283 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${sleep_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days sleep"
@@ -1834,7 +1834,7 @@
             "type": "influxdb",
             "uid": "${fitbit}"
           },
-          "query": "SELECT (moving_average(mean(\"minutesAsleep\"), 30) / 60 - 7) * -0.283 FROM \"Sleep Summary\" WHERE \"isMainSleep\" =~ /^(True|true)$/ AND 'fitbit' = '${sleep_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"minutesAsleep\"), 30) / 60 - 7) * -0.283 FROM \"Sleep Summary\" WHERE \"isMainSleep\" =~ /^(True|true)$/ AND 'fitbit' = '${sleep_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days sleep"
@@ -1966,7 +1966,7 @@
             "type": "influxdb",
             "uid": "${sleep}"
           },
-          "query": "SELECT (moving_average(mean(\"resting_hr\"), 30) - 60) * 0.12 FROM \"sleep_session\" WHERE \"source\" = '${rhr_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"resting_hr\"), 30) - 60) * 0.12 FROM \"sleep_session\" WHERE \"source\" = '${rhr_from}' AND \"user\" = '$user' AND \"kind\" != 'nap' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days rhr"
@@ -1977,7 +1977,7 @@
             "type": "influxdb",
             "uid": "${garmin}"
           },
-          "query": "SELECT (moving_average(mean(\"restingHeartRate\"), 30) - 60) * 0.12 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${rhr_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"restingHeartRate\"), 30) - 60) * 0.12 FROM \"SleepSummary\" WHERE \"sleepTimeSeconds\" > 0 AND \"remSleepSeconds\" > 0 AND 'garmin' = '${rhr_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days rhr"
@@ -1988,7 +1988,7 @@
             "type": "influxdb",
             "uid": "${fitbit}"
           },
-          "query": "SELECT (moving_average(mean(\"value\"), 30) - 60) * 0.12 FROM \"RestingHR\" WHERE 'fitbit' = '${rhr_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d, -12h) fill(previous) tz('$tz')",
+          "query": "SELECT (moving_average(mean(\"value\"), 30) - 60) * 0.12 FROM \"RestingHR\" WHERE 'fitbit' = '${rhr_from}' AND time >= ${__from}ms - 60d AND time <= ${__to}ms GROUP BY time(1d) fill(previous) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "30 days rhr"

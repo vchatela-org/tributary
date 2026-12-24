@@ -1509,7 +1509,7 @@
       "type": "timeseries",
       "title": "Sleep need",
       "id": 21,
-      "description": "Baseline + strain + debt − naps: the app's own sum, and the model's.",
+      "description": "Baseline + strain + debt, less the naps: the app's own sum, and the model's.",
       "datasource": {
         "type": "datasource",
         "uid": "-- Mixed --"
@@ -1634,7 +1634,7 @@
           },
           "rawQuery": true,
           "resultFormat": "time_series",
-          "query": "SELECT (mean(\"need_baseline_s\") + mean(\"need_strain_s\") + mean(\"need_debt_s\") - mean(\"need_nap_s\")) / 3600 FROM \"sleep_session\" WHERE \"user\" = '$user' AND \"kind\" = 'night' AND $timeFilter GROUP BY time(1d, -12h), \"source\" fill(none) tz('$tz')",
+          "query": "SELECT (mean(\"need_baseline_s\") + mean(\"need_strain_s\") + mean(\"need_debt_s\") + mean(\"need_nap_s\")) / 3600 FROM \"sleep_session\" WHERE \"user\" = '$user' AND \"kind\" = 'night' AND $timeFilter GROUP BY time(1d, -12h), \"source\" fill(none) tz('$tz')",
           "alias": "$tag_source app"
         },
         {

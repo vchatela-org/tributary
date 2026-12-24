@@ -292,6 +292,43 @@ def test_days_are_cut_in_the_tz_variable(dashboard):
             assert "tz" in names, dashboard["uid"]
 
 
+def test_a_bar_of_a_day_or_more_is_cut_in_the_tz_variable(dashboard):
+    """time($__interval) is a day at least where the panel's own interval says so."""
+    for panel, target in _queries(dashboard):
+        if panel and re.fullmatch(r"\d+[dw]", panel.get("interval") or "") and "time($__interval)" in target["query"]:
+            assert target["query"].endswith("tz('$tz')") or target["query"].endswith("tz('${tz}')"), (
+                dashboard["uid"], panel["title"], target["query"])
+
+
+def test_series_joined_by_time_are_cut_at_the_same_hour(dashboard):
+    """The join pairs equal times only: a series cut at noon and one cut at midnight
+    share no row, and a sum over the row adds up half of them."""
+    for panel in _panels(dashboard["panels"]):
+        if any(t["id"] == "joinByField" and t["options"].get("byField") == "Time"
+               for t in panel.get("transformations", [])):
+            cuts = {found[-1] for t in panel["targets"]
+                    if (found := re.findall(r"GROUP BY time\(([^)]*)\)", t.get("query") or ""))}
+            assert len(cuts) <= 1, (dashboard["uid"], panel["title"], cuts)
+
+
+def test_a_strap_s_burn_meets_the_food_of_the_day_it_covers():
+    """WHOOP's day starts when its owner falls asleep, the evening before: from midnight
+    to midnight, food would meet the burn of the day after."""
+    joined = [p for p in _panels(_load(ROOT / "grafana" / "dashboards" / "nutrition-exercise.json")["panels"])
+              if any('"daily_activity"' in (t.get("query") or "") for t in p.get("targets", []))]
+    assert len(joined) == 2
+    for panel in joined:
+        for target in panel["targets"]:
+            assert "GROUP BY time(1d, -6h)" in target["query"], (panel["title"], target["query"])
+
+
+def test_a_nap_is_taken_off_the_sleep_need():
+    """`need_nap_s` is negative after a nap, as WHOOP's API gives it: it is added."""
+    seen = [t["query"] for p in _panels(_load(SLEEP_PLANNER)["panels"]) for t in p.get("targets", [])
+            if '"need_nap_s"' in t.get("query", "")]
+    assert seen and all('+ mean("need_nap_s")' in q for q in seen)
+
+
 def test_an_offset_bucket_is_shifted_backwards(dashboard):
     """InfluxDB 1.x drops buckets when a positive GROUP BY time() offset meets
     tz(): time(1d, 12h) tz('Europe/Paris') lost 14 of 569 nights, time(1w, 4d)

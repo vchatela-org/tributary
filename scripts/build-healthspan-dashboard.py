@@ -271,7 +271,8 @@ def rolling_sql(ind, source, days, years=False):
     agg = agg.replace("{n}", str(days))
     if years:
         agg = impact(agg, ind)
-    bucket = source[4] if len(source) > 4 else "1d"
+    # The years of every indicator are added up, joined by time: one bucket for all.
+    bucket = source[4] if len(source) > 4 and not years else "1d"
     return (f"SELECT {agg} FROM {rest.replace('{time}', lookback(days))} AND {lookback(days)} "
             f"GROUP BY time({bucket}) fill({source[3]}) tz('$tz')")
 

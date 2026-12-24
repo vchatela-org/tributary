@@ -501,7 +501,7 @@
             "type": "influxdb",
             "uid": "${body}"
           },
-          "query": "SELECT mean(\"taken\") FROM \"medication\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND \"med\" =~ /^${med:regex}$/ AND $timeFilter GROUP BY time($__interval), \"med\" fill(null)",
+          "query": "SELECT mean(\"taken\") FROM \"medication\" WHERE \"source\" =~ /^${source:regex}$/ AND \"user\" = '$user' AND \"med\" =~ /^${med:regex}$/ AND $timeFilter GROUP BY time($__interval), \"med\" fill(null) tz('$tz')",
           "rawQuery": true,
           "resultFormat": "time_series",
           "alias": "$tag_med"
