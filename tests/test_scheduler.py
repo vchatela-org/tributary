@@ -1,5 +1,5 @@
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -74,6 +74,48 @@ def test_a_missed_run_happens_once_after_the_delay_never_several_times(ticker, d
                    started_at=utcnow() - timedelta(days=5)))
     db.commit()
     assert scheduler.plan(db, ticker, 100.0, 60.0) == 160.0
+
+
+def test_a_run_that_started_just_before_its_tick_is_not_run_again(ticker, db):
+    """The wait is on the monotonic clock, the tick on the wall clock: a run can
+    start a millisecond early. That tick has run; the next one is tomorrow's."""
+    tick = datetime(2026, 1, 15, 2, 10)                # 03:10 in Paris, naive UTC
+    db.add(SyncRun(connector="ticker", trigger="schedule", status="ok",
+                   started_at=tick - timedelta(milliseconds=1)))
+    db.commit()
+    now = tick + timedelta(minutes=20)                 # the run took 20 minutes
+    assert scheduler.plan(db, ticker, 100.0, 60.0, now=now) == pytest.approx(
+        100.0 + (24 * 60 - 20) * 60)
+
+
+def test_a_run_well_before_a_tick_does_not_stand_for_it(ticker, db):
+    """A catch-up two minutes before the tick is another run: the tick still
+    runs on time."""
+    tick = datetime(2026, 1, 15, 2, 10)
+    db.add(SyncRun(connector="ticker", trigger="schedule", status="ok",
+                   started_at=tick - timedelta(minutes=2)))
+    db.commit()
+    now = tick - timedelta(seconds=90)
+    assert scheduler.plan(db, ticker, 100.0, 60.0, now=now) == pytest.approx(190.0)
+
+
+def test_slow_queries_do_not_make_the_deadline_early(ticker, db, monkeypatch):
+    """The deadline is counted from the moment the monotonic clock was read, not
+    from the end of the queries."""
+    following = schedule.to_utc(schedule.next_run_after("10 3 * * *", settings.tz))
+    db.add(SyncRun(connector="ticker", trigger="schedule", status="ok",
+                   started_at=following - timedelta(hours=12)))
+    db.commit()
+    scheduled = scheduler.scheduled
+
+    def slow(session, connector):
+        time.sleep(0.2)
+        return scheduled(session, connector)
+
+    monkeypatch.setattr(scheduler, "scheduled", slow)
+    mono, wall = time.monotonic(), utcnow()
+    deadline = scheduler.plan(db, ticker, mono, 60.0)
+    assert deadline >= mono + (following - wall).total_seconds() - 0.05
 
 
 def test_a_manual_run_does_not_move_the_deadline(ticker, db):
