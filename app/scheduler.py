@@ -18,7 +18,7 @@ import logging
 import queue
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
@@ -36,6 +36,12 @@ OPTIONS = ("dry_run", "full", "file", "filename", "trigger", "promoted_from")
 # A message to the thread: replan a connector ("__replan__", (key,)) after the
 # UI saved another schedule; None stops it.
 _REPLAN = "__replan__"
+
+# A run that started this little before an occurrence stands for it. The wait is
+# measured on the monotonic clock and the occurrence on the wall clock, so a run
+# can start a moment early; without this the same occurrence would still be "the
+# next one" when it ends, and run a second time. Half of cron's finest step.
+EARLY = timedelta(seconds=30)
 
 _requests: "queue.Queue[Tuple[str, Tuple]]" = queue.Queue()
 _pending: set = set()
@@ -192,16 +198,20 @@ def plan(db: Session, connector, mono_now: float, first_delay: float,
     data shortly after it starts, never at the start itself). Otherwise the next
     occurrence after its last scheduled run decides: in the past -- it was
     missed while the app was down -- it runs **once** after `first_delay`; in
-    the future, it waits until then.
+    the future, it waits until then. A run that started up to EARLY before an
+    occurrence was that occurrence's run, not one before it.
+
+    `mono_now` and `now` are the same moment on two clocks: `now` is read before
+    the queries below, or the deadline would be early by the time they take.
     """
+    now = now or utcnow()
     resolved = scheduled(db, connector)
     if resolved is None:
         return None
-    now = now or utcnow()
     last = _last_scheduled(db, connector.key)
     if last is None:
         return mono_now + max(0.0, first_delay)
-    following = schedule.to_utc(schedule.next_run_after(resolved.cron, settings.tz, after=last))
+    following = schedule.to_utc(schedule.next_run_after(resolved.cron, settings.tz, after=last + EARLY))
     if following is None:
         return None
     if following <= now:
@@ -213,12 +223,11 @@ def plan(db: Session, connector, mono_now: float, first_delay: float,
 
 def _replan(db: Session, due: Dict[str, Optional[float]], key: Optional[str] = None) -> None:
     """(Re)compute the deadlines: every connector, or just one."""
-    mono = time.monotonic()
     first = max(0.0, settings.first_run_delay)
     for connector in connectors.all_connectors():
         if key is not None and connector.key != key:
             continue
-        due[connector.key] = plan(db, connector, mono, first)
+        due[connector.key] = plan(db, connector, time.monotonic(), first)
 
 
 def _run(key: str, options: Tuple) -> None:
@@ -264,10 +273,10 @@ def _next(due: Dict[str, Optional[float]], first: float) -> Tuple[Optional[str],
     if pending:
         # The cron needs a session; only the connectors without a deadline do
         # (the first pass, and a connector registered after the start).
-        mono = time.monotonic()
         try:
             with SessionLocal() as db:
                 for key in pending:
+                    mono = time.monotonic()
                     due[key] = plan(db, connectors.get(key), mono, max(0.0, first - mono))
         except Exception:
             logger.exception("Scheduler: could not plan the new connectors")
