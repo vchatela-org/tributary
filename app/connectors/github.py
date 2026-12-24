@@ -278,6 +278,8 @@ class Repo:
     name: str
     private: bool
     fork: bool = False
+    # GitHub's own number: a renamed repository keeps it.
+    id: int = 0
 
 
 # ────────────────────────────────────────────────
@@ -631,7 +633,7 @@ class GitHubConnector(Connector):
                 if name:
                     repos[name] = Repo(account.owner, name,
                                        visibility != "public" if visibility else bool(item.get("private")),
-                                       bool(item.get("fork")))
+                                       bool(item.get("fork")), _int(item.get("id")))
         return sorted(repos.values(), key=lambda r: r.name.lower())
 
     def _commits(self, account: Account, repo: Repo, since: Optional[datetime]) -> Iterator[List[Dict]]:
@@ -786,6 +788,10 @@ class GitHubConnector(Connector):
         jobs_done = walked = bool(known.get("jobs_done"))
         # When a sync last read every job there was to read.
         jobs_until = _epoch(known.get("jobs_until")) if walked else None
+        # The repositories that sync read. Another one (moved in, or new to the
+        # token) has runs no sync has seen: read whole, whatever their age.
+        # Without the list (a cursor from before it was kept), all were.
+        seen = known.get("repos") if isinstance(known.get("repos"), list) else [repo.id for repo in repos]
         floors = {name: int(floor.timestamp()) for name, floor in
                   ((name, _epoch(value)) for name, value in _dict(known.get("jobs_floors")).items())
                   if floor is not None}
@@ -805,9 +811,10 @@ class GitHubConnector(Connector):
                 finished = False
                 oldest: Optional[datetime] = None
                 if not first_sync:
+                    was_read = repo.id in seen
                     found, waiting, oldest, finished = self._run_points(
-                        account, repo, recent, now, read, written=runs_until if walked else None,
-                        settled=jobs_until - JOBS_SETTLED if jobs_until else None)
+                        account, repo, recent, now, read, written=runs_until if walked and was_read else None,
+                        settled=jobs_until - JOBS_SETTLED if jobs_until and was_read else None)
                     runs += found
                     in_progress += waiting
                 if jobs_done:
@@ -855,8 +862,10 @@ class GitHubConnector(Connector):
             cursor["runs_until"] = int(now.timestamp())
             if not walked:
                 cursor.pop("jobs_until", None)
+                cursor.pop("repos", None)
             elif not read["stopped"]:
                 cursor["jobs_until"] = int(now.timestamp())
+                cursor["repos"] = sorted(repo.id for repo in repos)
             cursor["jobs_done"] = jobs_done
             if jobs_done:
                 cursor.pop("jobs_floors", None)
