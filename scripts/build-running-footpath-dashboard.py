@@ -498,7 +498,7 @@ def variables():
         query_var("to_km", "To km", "Where the stretch ends (the last choice is the run's end).",
                   f'SELECT DISTINCT("km_end") FROM {SEGMENT} WHERE "run" = \'$run\' AND {WHO}', sort=4),
         query_var("foot", "Foot", "The foot drawn along the run in 3D.",
-                  f'SHOW TAG VALUES FROM {SEGMENT} WITH KEY = "side" WHERE {WHO}'),
+                  f'SHOW TAG VALUES FROM {SEGMENT} WITH KEY = "side" WHERE "run" = \'$run\' AND {WHO}'),
         query_var("pace", "Pace", "The paces (per km, 15 s bands: 4:30 is 4:30 to 4:44) whose steps the graphs over "
                   "time read.", f'SHOW TAG VALUES FROM {STEPS} WITH KEY = "pace" WHERE {WHO}', multi=True),
     ]

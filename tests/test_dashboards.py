@@ -302,6 +302,43 @@ def test_an_offset_bucket_is_shifted_backwards(dashboard):
             assert offset.strip().startswith("-"), (dashboard["uid"], panel and panel.get("title"), offset)
 
 
+def test_empty_buckets_are_only_filled_within_a_time_range(dashboard):
+    """The range of a subquery does not bound the query around it: without a time
+    condition of its own, `GROUP BY time(1w) fill(0)` returns every week since 1677."""
+    for panel, target in _queries(dashboard):
+        outer = target["query"]
+        while (inner := re.sub(r"\([^()]*\)", "", outer)) != outer:
+            outer = inner
+        fills = re.findall(r"fill\((\w+)\)", target["query"])
+        if re.search(r"GROUP BY time\b", outer) and fills and fills[-1] != "none":
+            assert re.search(r"\$timeFilter|\btime >", outer), (dashboard["uid"], panel and panel.get("title"))
+
+
+def _unit(panel, name):
+    """The unit a series or column of that name is shown in: the last override wins."""
+    unit = panel["fieldConfig"]["defaults"].get("unit")
+    for o in panel["fieldConfig"]["overrides"]:
+        wanted = o["matcher"]["options"]
+        hit = (o["matcher"]["id"] == "byName" and wanted == name
+               or o["matcher"]["id"] == "byRegexp" and re.search(wanted.strip("/"), name))
+        for prop in o["properties"]:
+            if hit and prop["id"] == "unit":
+                unit = prop["value"]
+    return unit
+
+
+def test_bone_is_a_mass_everywhere():
+    """`bone_pct` keeps the Renpho API's name but holds kilograms (docs/connectors/renpho.md)."""
+    seen = 0
+    for panel in _panels(_load(ROOT / "grafana" / "dashboards" / "body-composition.json")["panels"]):
+        for target in panel.get("targets", []):
+            for alias in re.findall(r'"bone_pct"\)? AS "([^"]+)".* FROM "body_composition"', target.get("query", "")):
+                seen += 1
+                shown = target.get("alias", alias).replace("$col", alias).replace("$tag_source", "renpho")
+                assert _unit(panel, shown) in ("masskg", "suffix: kg"), (panel["title"], shown)
+    assert seen >= 5
+
+
 def _produced_names(panel):
     """What a panel's own data can be called: query aliases and AS names, the
     fields and tags it selects, the names its transformations give."""
@@ -415,6 +452,12 @@ def test_running_footpath_is_what_its_builder_writes():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.build() == _load(FOOTPATH), "run python3 scripts/build-running-footpath-dashboard.py"
+
+
+def test_the_foot_of_the_3d_view_is_one_the_run_has():
+    """A run recorded with one sensor has one side: offering both opens the panel on the one it lacks."""
+    foot = next(v for v in _variables(_load(FOOTPATH)) if v["name"] == "foot")
+    assert "\"run\" = '$run'" in foot["query"]
 
 
 def test_a_healthspan_colour_says_years_never_a_source():
