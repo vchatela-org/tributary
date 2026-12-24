@@ -135,6 +135,14 @@ class FakeInflux:
             for key in [k for k in self.points if k[0] == database and k[1] == measurement
                         and dict(k[2]).get("source") == source]:
                 del self.points[key]
+        elif statement.startswith("DELETE FROM") and '"input"' in statement:
+            # One point (influxdb.delete_point): every tag it names, exactly.
+            measurement = statement.split('"')[1]
+            where = dict(re.findall(r'"(\w+)" = \'([^\']*)\'', statement))
+            start, end = (_epoch(t) for t in re.findall(r"time (?:>=|<) '([^']+)'", statement))
+            for key in [k for k in self.points if k[0] == database and k[1] == measurement and start <= k[3] < end
+                        and all(dict(k[2]).get(name, "") == value for name, value in where.items())]:
+                del self.points[key]
         elif statement.startswith("DELETE FROM"):
             literal = r"'((?:[^'\\]|\\.)*)'"  # an InfluxQL string, escapes included
             match = re.match(rf'DELETE FROM "(.+)" WHERE "source" = {literal}(?: AND "user" = {literal})? '

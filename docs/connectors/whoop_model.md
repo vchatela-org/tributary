@@ -142,7 +142,8 @@ of the usual sleep (the median of the 14 nights before) or ends 3 h or more
 before the usual wake-up: the device synced, but its source had not finished
 the night (Google Health has held a Fitbit night ending at 01:42 until noon,
 while the heart rate kept syncing). Both clear at the first run after the
-source rewrites the night. `run_s`, `night_start_s`, `night_end_s` and
+source rewrites the night: the finished night has another end, so the run
+writes its point there and deletes the one it wrote at the first end. `run_s`, `night_start_s`, `night_end_s` and
 `synced_s` (the device's last heart-rate sample) let the dashboard show how
 old each of them is; `wake_day_s` is the local midnight of the coming
 wake-up's day, from which it writes the bedtime as a clock time.

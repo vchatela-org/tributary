@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app import connectors
+from app import connectors, influxdb, runner
 from app.config import settings
 from app.connectors import whoop_model as wm
 from app.connectors.base import ConnectorError
@@ -346,3 +346,46 @@ def test_an_input_with_no_night_is_skipped(model, monkeypatch):
     store.fitbit.clear()
     result = connector.sync(None)
     assert {p.tags["input"] for p in result.points} == {"whoop"}
+
+
+def test_a_night_its_source_finished_later_replaces_the_one_cut_short(model, influx, db, monkeypatch):
+    """The source gives last night ending hours early, then whole: its start stays,
+    its end moves, so the point written at the first end must go. Only that one:
+    not another device's, another person's or another night's."""
+    connector, store = model
+    monkeypatch.setattr(settings, "influxdb_user", "someone")
+    monkeypatch.setattr(settings, "influxdb_url", influx.url)
+
+    def select(database, statement):
+        if '"source" = \'whoop_model\'' not in statement:
+            return store(database, statement)
+        measurement = re.search(r'FROM "(\w+)"', statement).group(1)
+        where = dict(re.findall(r'"(\w+)" = \'([^\']*)\'', statement))
+        lo, hi = (datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp()
+                  for t in re.search(r"time >= '(.+)' AND time < '(.+)'$", statement).groups())
+        return [{"time": ts} for (_db, m, tags, ts) in influx.points
+                if m == measurement and lo <= ts < hi and where.items() <= dict(tags).items()]
+
+    monkeypatch.setattr(connector, "_select", select)
+
+    def ends(name, measurement="whoop_model", user="someone"):
+        return sorted(ts for (_db, m, tags, ts) in influx.points if m == measurement
+                      and dict(tags)["input"] == name and dict(tags)["user"] == user)
+
+    last = store.fitbit[-1]
+    whole = dict(last)
+    last.update(minutesAsleep=150, minutesInBed=160)
+    assert runner.run(db, connector).status == "ok"
+    cut = last["time"] + 160 * 60
+    assert ends("fitbit")[-1] == cut and ends("fitbit", "whoop_model_tonight") == [cut]
+    whoop, before = ends("whoop"), ends("fitbit")[:-1]
+    # The same second, somebody else's.
+    influxdb.write("SleepStats", [f"whoop_model,input=fitbit,source=whoop_model,user=other need_s=1 {cut}"])
+
+    last.update(whole)
+    assert runner.run(db, connector, dry_run=True).status == "ok"
+    assert cut in ends("fitbit")  # a dry run deletes nothing
+    assert runner.run(db, connector).status == "ok"
+    end = last["time"] + whole["minutesInBed"] * 60
+    assert ends("fitbit") == before + [end] and ends("fitbit", "whoop_model_tonight") == [end]
+    assert ends("whoop") == whoop and ends("fitbit", user="other") == [cut]

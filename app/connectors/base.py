@@ -39,7 +39,7 @@ and run", which asks those writers for their latest data first (app/refresh.py).
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, ClassVar, Dict, Iterable, List, NamedTuple, Optional, Tuple, Type, Union
+from typing import Any, ClassVar, Dict, Iterable, List, Mapping, NamedTuple, Optional, Tuple, Type, Union
 from zoneinfo import ZoneInfo
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -105,6 +105,15 @@ class DataOption(NamedTuple):
     gives: str
 
 
+class Replaced(NamedTuple):
+    """A point an earlier run of this connector wrote, which this run writes at
+    another time: the same key is not there to overwrite it. `tags`: the
+    measurement's own (the core adds `source` and `user`)."""
+    measurement: Measurement
+    tags: Mapping[str, str]
+    time: datetime
+
+
 @dataclass
 class SyncResult:
     points: List[Point]
@@ -116,6 +125,9 @@ class SyncResult:
     # cursor saved, so the connector keeps the failed parts' cursor as it
     # was (the next run reads them again). Never put a secret in it.
     errors: List[str] = field(default_factory=list)
+    # Points to delete once this run's are written, for a derived source whose
+    # points can move in time.
+    replaced: List[Replaced] = field(default_factory=list)
 
 
 class Connector:

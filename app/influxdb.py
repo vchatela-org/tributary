@@ -14,8 +14,8 @@ import base64
 import http.client
 import json
 import re
-from datetime import datetime, timezone
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -188,6 +188,14 @@ def time_literal(value: datetime) -> str:
 
 def _identifier(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def delete_point(database: str, measurement: str, tags: Mapping[str, Optional[str]], moment: datetime) -> None:
+    """One point, to the second. `tags`: all the tags that name it, an empty
+    value for one it must not carry."""
+    where = " AND ".join(f"{_identifier(name)} = {quote(value or '')}" for name, value in tags.items())
+    query(f"DELETE FROM {_identifier(measurement)} WHERE {where} AND time >= {time_literal(moment)} "
+          f"AND time < {time_literal(moment + timedelta(seconds=1))}", database)
 
 
 def drop_source(database: str, measurement: str, source: str,
