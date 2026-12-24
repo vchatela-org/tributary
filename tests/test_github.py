@@ -6,7 +6,8 @@ import pytest
 from app.connectors import github
 from app.connectors.base import ConnectorError
 from app.points import encode
-from tests.fakes import GITHUB_SECRETS, GITHUB_TOKEN_2, parse, patch_numbered
+from tests.fakes import (GITHUB_JOBS, GITHUB_SECRETS, GITHUB_TOKEN_2, github_commit, github_job, github_run, parse,
+                         patch_numbered)
 
 NOW = datetime(2026, 10, 14, 12, tzinfo=timezone.utc)
 BILLING = "/organizations/acme/settings/billing/usage"
@@ -161,6 +162,78 @@ def test_the_jobs_walk_carries_on_across_syncs(github_api, github_connector, mon
     assert "acme: 2 run(s)' jobs read, 1 on GitHub-hosted runners" in third.summary
 
 
+def test_a_search_github_cuts_short_goes_on_from_its_oldest_run(github_api, github_connector, monkeypatch):
+    """GitHub answers 1,000 runs per search, then empty pages: not the end."""
+    monkeypatch.setattr(github, "RUNS_SEARCH_MAX", 4)
+    github_api.search_max = 4
+    github_api.more_runs[("acme", "api")] = [
+        github_run(f"2026-10-0{day}T08:00:00Z", 1, attempt=attempt, updated=f"2026-10-0{day}T08:05:00Z")
+        # Two created in the same second, across the cut.
+        for day, attempt in ((9, 1), (8, 1), (8, 2), (7, 1), (6, 1), (5, 1), (4, 1))]
+    runs = [(tags["repository"], ts, fields["count"])
+            for _m, tags, fields, ts in of(lines_of(github_connector.sync(None)), "github_workflow_run")
+            if tags["owner"] == "acme"]
+    assert sorted(runs) == sorted(
+        [("api", at("2026-10-13T22:00:00Z"), "1i"), ("api", at("2026-10-13T20:00:00Z"), "1i"),
+         ("api", at("2026-09-20T08:00:00Z"), "1i"), ("site", at("2026-10-10T18:00:00Z"), "1i"),
+         ("api", at("2026-10-08T08:00:00Z"), "2i")]
+        + [("api", at(f"2026-10-0{day}T08:00:00Z"), "1i") for day in (9, 7, 6, 5, 4)])
+
+
+def test_runs_of_one_second_add_up_but_their_result_and_runner_do_not(github_api, github_connector, monkeypatch):
+    """Two pushes in the same second: one point, whose `result` is 1 (all
+    succeeded), not 1 + 1 = 2 (failed), and `hosted` 1, not 2."""
+    def two(created, workflow, first, second):
+        runs = [github_run(created, workflow, attempt=n, conclusion=conclusion, started=created,
+                           updated=created.replace(":00Z", ":30Z"))
+                for n, conclusion in ((1, first), (2, second))]
+        for run in runs:
+            monkeypatch.setitem(GITHUB_JOBS, run["id"], [github_job("GitHub Actions 7", "GitHub Actions", 0)])
+        return runs
+
+    github_api.more_runs[("acme", "api")] = (two("2026-10-12T10:00:00Z", 1, "success", "success")
+                                             + two("2026-10-12T11:00:00Z", 1, "success", "failure")
+                                             + two("2026-10-12T12:00:00Z", 1, "success", "cancelled"))
+    runs = {ts: fields for _m, _t, fields, ts in of(lines_of(github_connector.sync(None)), "github_workflow_run")}
+    both = runs[at("2026-10-12T10:00:00Z")]
+    assert (both["count"], both["succeeded"], both["duration_s"]) == ("2i", "2i", "60i")
+    assert (both["result"], both["hosted"]) == ("1i", "1i")
+    assert runs[at("2026-10-12T11:00:00Z")]["result"] == "2i"
+    assert runs[at("2026-10-12T12:00:00Z")]["result"] == "3i"
+
+
+def hosted_of(result):
+    return {(tags["repository"], ts): fields.get("hosted")
+            for _m, tags, fields, ts in of(lines_of(result), "github_workflow_run") if tags["owner"] == "acme"}
+
+
+def test_a_run_s_jobs_are_read_once_and_a_known_runner_is_never_unwritten(github_api, github_connector, monkeypatch):
+    def jobs_read():
+        return [path for _m, path, _p, _s in github_api.calls if path.endswith("/jobs")]
+
+    first = github_connector.sync(cursor_at())
+    assert hosted_of(first) == {("api", at("2026-10-13T22:00:00Z")): "0i", ("api", at("2026-10-13T20:00:00Z")): "1i"}
+    # Read by the last sync, unchanged since: the points keep their `hosted`.
+    github_api.calls.clear()
+    second = github_connector.sync(first.cursor)
+    assert hosted_of(second) == {("api", at("2026-10-13T22:00:00Z")): None, ("api", at("2026-10-13T20:00:00Z")): None}
+    assert not [path for path in jobs_read() if "/acme/" in path]
+    # A re-run since: read again.
+    again = github_run("2026-10-12T15:00:00Z", 1, attempt=2, started="2026-10-14T11:50:00Z",
+                       updated="2026-10-14T11:55:00Z")
+    monkeypatch.setitem(GITHUB_JOBS, again["id"], [github_job("arc-runner-1", "arc-runners")])
+    github_api.more_runs[("acme", "api")] = [again]
+    assert hosted_of(github_connector.sync(second.cursor))[("api", at("2026-10-12T15:00:00Z"))] == "0i"
+    # Not read for want of quota: -1 only on a run no sync has written yet.
+    github_api.remaining = "100"
+    state = cursor_at(datetime(2026, 10, 13, 21, tzinfo=timezone.utc))
+    spent = github_connector.sync(state)
+    assert hosted_of(spent)[("api", at("2026-10-13T22:00:00Z"))] == "-1i"
+    assert hosted_of(spent)[("api", at("2026-10-13T20:00:00Z"))] is None
+    # And they are still to read.
+    assert "jobs_until" not in spent.cursor["accounts"]["acme"]
+
+
 def test_the_jobs_walk_keeps_a_reserve_of_the_hourly_quota(github_api, github_connector):
     github_api.remaining = "100"
     result = github_connector.sync(None)
@@ -199,9 +272,17 @@ def test_a_first_run_reads_every_commit_and_a_year_of_billing(github_api, github
 
 def test_a_later_run_reads_from_the_cursor_minus_the_lookback_and_last_month_on(github_api, github_connector):
     result = github_connector.sync(cursor_at())
-    assert set(graphql_since(github_api)) == {"2026-10-11T12:00:00Z"}
+    assert set(graphql_since(github_api)) == {"2026-09-14T12:00:00Z"}
     assert months_read(github_api) == [(2026, 9), (2026, 10)]
-    assert len(of(lines_of(result), "github_commit")) == 5
+    assert len(of(lines_of(result), "github_commit")) == 8
+
+
+def test_a_commit_merged_days_after_it_was_made_is_read(github_api, github_connector):
+    """A merge commit brings in commits older than the last sync's lookback."""
+    first = github_connector.sync(None)
+    github_api.more_commits[("acme", "site")] = [github_commit("2026-10-02T09:00:00Z", additions=7)]
+    commits = of(lines_of(github_connector.sync(first.cursor)), "github_commit")
+    assert at("2026-10-02T09:00:00Z") in {ts for _m, _tags, _f, ts in commits}
 
 
 # -- Accounts ---------------------------------------------------------------------------
@@ -225,7 +306,8 @@ def test_a_part_that_fails_keeps_its_cursor_and_the_rest_is_written(github_api, 
     assert {tags["owner"] for _m, tags, _f, _ts in of(lines_of(result), "github_actions_usage")} == {"dana"}
     assert result.cursor["accounts"]["acme"] == {"commits_until": int(NOW.timestamp()),
                                                  "runs_until": int(NOW.timestamp()),
-                                                 "jobs_done": True, "usage_until": int(NOW.timestamp())}
+                                                 "jobs_done": True, "jobs_until": int(NOW.timestamp()),
+                                                 "usage_until": int(NOW.timestamp())}
     # A first run's billing that fails leaves it unread: the next run reads the whole year.
     github_api.fail[BILLING] = [(404, {})]
     assert "usage_until" not in github_connector.sync(None).cursor["accounts"]["acme"]

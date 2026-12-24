@@ -97,6 +97,20 @@ def test_books_finished_in_the_same_second_are_always_rewritten_together(abs_api
     assert fields["count"] == "2i"
 
 
+def test_a_book_finished_offline_is_read_although_its_update_is_older(abs_api, abs_connector):
+    """The mobile app sends the device's own time: older than the progress made
+    on another device meanwhile, which the last sync has seen."""
+    progress = abs_api.me["mediaProgress"]
+    progress[1].update(lastUpdate=ms(2025, 4, 2, 21, 0))
+    first = abs_connector.sync(None)
+    progress.append({"libraryItemId": "book-gone", "mediaItemType": "book", "isFinished": True,
+                     "finishedAt": ms(2025, 4, 3, 8, 0), "lastUpdate": ms(2025, 4, 1, 23, 0)})
+    second = abs_connector.sync(first.cursor)
+    assert {ts for _m, _t, _f, ts in by_measurement(lines_of(second), "book_finished")} == {
+        epoch(2025, 3, 5, 22, 0), epoch(2025, 4, 3, 8, 0)}
+    assert abs_connector.sync(second.cursor).points == []
+
+
 @pytest.mark.parametrize("info, label", [
     ({"deviceName": "Kitchen speaker", "manufacturer": "X"}, "Kitchen speaker"),
     ({"manufacturer": "Google", "model": "Pixel 7"}, "Google Pixel 7"),
@@ -157,7 +171,8 @@ def test_the_cursor_holds_timestamps_and_opaque_ids_only(abs_api, abs_connector)
     newest = max(s["updatedAt"] for s in SESSIONS)
     assert cursor == {
         "sessions_updated_at": newest,
-        "progress_updated_at": max(p["lastUpdate"] for p in ME["mediaProgress"]),
+        "finished": {p["libraryItemId"]: p["lastUpdate"] for p in ME["mediaProgress"]
+                     if p["isFinished"] and not p.get("episodeId")},
         # Within the lookback window (30 days) of the newest update.
         "recent_sessions": {s["id"]: s["updatedAt"] for s in SESSIONS if s["updatedAt"] > newest - 30 * 86_400_000},
     }

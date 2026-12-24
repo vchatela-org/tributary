@@ -122,6 +122,27 @@ def test_score_state_scored_pending_and_unscorable():
     assert cursor["since"]["sleep"] == 1790976600 and cursor["pinned"]["sleep"] == {}
 
 
+def test_an_offset_is_the_one_of_the_night_not_of_the_day_it_is_read():
+    """WHOOP gives a sleep's `timezone_offset` as its zone's is when asked: the
+    first run after a clock change would move the bedtimes of the week before
+    it by an hour, and a full resync those of half the year."""
+    def bedtime(start, end, offset, now):
+        sleep = {**whoop_sleep("sleep-night-1"), "start": start, "end": end, "timezone_offset": offset}
+        point, = whoop.api_points([sleep], [], [], [], whoop._state(None), now=now, home=PARIS)[0]
+        return tuple(point.fields[name] for name in ("tz_offset_min", "bedtime_min", "wake_min"))
+
+    summer, winter = datetime(2026, 9, 1, tzinfo=timezone.utc), datetime(2026, 10, 25, 9, 35, tzinfo=timezone.utc)
+    october = ("2026-10-20T21:00:00.000Z", "2026-10-21T05:00:00.000Z")  # 23:00 to 07:00 in Paris
+    assert bedtime(*october, "+02:00", datetime(2026, 10, 21, 9, tzinfo=timezone.utc)) == (120, -60, 420)
+    assert bedtime(*october, "+01:00", winter) == (120, -60, 420)
+    january = ("2026-01-20T22:00:00.000Z", "2026-01-21T06:00:00.000Z")
+    assert bedtime(*january, "+02:00", summer) == (60, -60, 420)
+    # The night the clocks go back: each end in its own offset.
+    assert bedtime("2026-10-24T21:00:00.000Z", "2026-10-25T06:00:00.000Z", "+01:00", winter) == (120, -60, 420)
+    # A trip: the zone isn't named, its offset is kept.
+    assert bedtime(*october, "-04:00", winter) == (-240, 1020 - 1440, 60)
+
+
 def test_a_record_left_pending_for_a_month_no_longer_holds_the_cursor():
     """Or every run would read from it, a day more each day."""
     old = whoop_sleep("sleep-night-2")

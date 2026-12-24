@@ -187,11 +187,15 @@ def _priority(raw: Any) -> str:
     return f"p{5 - priority}" if 1 <= priority <= 4 else ""
 
 
-def _due_date(due: Any) -> Optional[date]:
+def _due_date(due: Any, tz: ZoneInfo) -> Optional[date]:
+    """The local date a task was due: a date, a floating local time, or, for a
+    due time with a fixed time zone, an instant in UTC (`...Z`), whose date in
+    UTC may be the day before or after."""
     try:
-        return date.fromisoformat(str(_dict(due).get("date") or "")[:10])
+        moment = datetime.fromisoformat(str(_dict(due).get("date") or "").replace("Z", "+00:00"))
     except ValueError:
         return None
+    return (moment.astimezone(tz) if moment.tzinfo else moment).date()
 
 
 def _duration_minutes(duration: Any) -> Optional[int]:
@@ -250,7 +254,7 @@ def task_points(tasks: List[Dict], projects: Mapping[str, str], sections: Mappin
         minutes = _duration_minutes(task.get("duration"))
         if minutes is not None:
             fields["duration_minutes"] = minutes
-        due_date = _due_date(due)
+        due_date = _due_date(due, tz)
         # A recurring task's due date has already moved on to the next occurrence.
         if due_date is not None and not recurring:
             fields["late_days"] = (completed.astimezone(tz).date() - due_date).days
