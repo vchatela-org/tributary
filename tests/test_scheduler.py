@@ -216,15 +216,20 @@ def test_the_thread_runs_requests_and_schedules(ticker, monkeypatch, db):
 def test_the_thread_outlives_a_database_error(ticker, monkeypatch):
     """Planning the next run fails after a scheduled run: the thread must go on.
     Nothing would start it again, and every schedule would stop until a restart."""
-    ran, broken = [], [False]
+    ran, broken, refused = [], [False], []
     last_scheduled = scheduler._last_scheduled
 
     def flaky(session, key):
         if broken[0]:
+            refused.append(key)
             raise RuntimeError("database is locked")
         return last_scheduled(session, key)
 
     def run(session, connector, **options):
+        # Recorded as the real one does: planned again, the next run is tomorrow's.
+        session.add(SyncRun(connector=connector.key, trigger=options.get("trigger", "schedule"), status="ok",
+                            started_at=utcnow()))
+        session.commit()
         ran.append(options)
         broken[0] = True
         return SyncRun(connector=connector.key, status="ok", message="")
@@ -236,9 +241,9 @@ def test_the_thread_outlives_a_database_error(ticker, monkeypatch):
         scheduler.reschedule("ticker")
         thread = scheduler._thread
         deadline = time.monotonic() + 5
-        while not ran and time.monotonic() < deadline:
+        while not refused and time.monotonic() < deadline:
             time.sleep(0.02)
-        assert ran == [{}]
+        assert ran == [{}] and refused
         broken[0] = False
         assert scheduler.request("ticker", trigger="manual")
         while len(ran) < 2 and time.monotonic() < deadline:
