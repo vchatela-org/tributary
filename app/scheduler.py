@@ -43,6 +43,13 @@ _REPLAN = "__replan__"
 # next one" when it ends, and run a second time. Half of cron's finest step.
 EARLY = timedelta(seconds=30)
 
+# How long until the thread plans again a connector it could not plan (the
+# database did not answer).
+RETRY_SECONDS = 60.0
+
+# An uploaded file older than this process can't be waiting for one of its runs.
+_PROCESS_STARTED = time.time()
+
 _requests: "queue.Queue[Tuple[str, Tuple]]" = queue.Queue()
 _pending: set = set()
 _pending_lock = threading.Lock()
@@ -112,6 +119,9 @@ def _startup_cleanup() -> None:
             db.commit()
             if dropped:
                 logger.info("Scheduler: %d expired checked file(s) removed", dropped)
+            orphans = runner.purge_orphans(db, _PROCESS_STARTED)
+            if orphans:
+                logger.info("Scheduler: %d uploaded file(s) of interrupted runs removed", orphans)
     except Exception:
         logger.exception("Scheduler: could not purge the checked files")
 
@@ -248,7 +258,7 @@ def _run(key: str, options: Tuple) -> None:
         close_interrupted_runs(key, f"Unexpected error: {type(exc).__name__}: {exc}"[:2000])
 
 
-def _after_run(db: Session, key: str, options: Tuple, due: Dict[str, Optional[float]]) -> None:
+def _after_run(db: Session, due: Dict[str, Optional[float]], key: str, options: Tuple) -> None:
     """A run that stands for the scheduled one moves the deadline to the next
     occurrence of the cron. A check, an upload or a manual "Run now" does not:
     the schedule is a time of day, not a countdown (it does not push tomorrow's
@@ -266,10 +276,12 @@ def _after_run(db: Session, key: str, options: Tuple, due: Dict[str, Optional[fl
 def _next(due: Dict[str, Optional[float]], first: float) -> Tuple[Optional[str], Optional[float]]:
     """The connector due next and how long until then (None: nothing
     scheduled, wait for a request). A connector with no deadline yet (registered
-    after the start) is planned like the others, at the first-run delay."""
+    after the start) is planned like the others, at the first-run delay. No key
+    but a wait: a connector could not be planned, try again then."""
     for connector in connectors.all_connectors():
         due.setdefault(connector.key, None)
     pending = [key for key, at in due.items() if at is None and connectors.get(key) is not None]
+    unplanned = False
     if pending:
         # The cron needs a session; only the connectors without a deadline do
         # (the first pass, and a connector registered after the start).
@@ -280,27 +292,36 @@ def _next(due: Dict[str, Optional[float]], first: float) -> Tuple[Optional[str],
                     due[key] = plan(db, connectors.get(key), mono, max(0.0, first - mono))
         except Exception:
             logger.exception("Scheduler: could not plan the new connectors")
+            unplanned = True
     enabled = {key: at for key, at in due.items()
                if at is not None and connectors.get(key) is not None}
     if not enabled:
-        return None, None
+        return None, RETRY_SECONDS if unplanned else None
     key = min(enabled, key=enabled.get)
-    return key, max(0.0, enabled[key] - time.monotonic())
+    timeout = max(0.0, enabled[key] - time.monotonic())
+    if unplanned and timeout > RETRY_SECONDS:
+        return None, RETRY_SECONDS
+    return key, timeout
 
+
+def _guarded(work, due: Dict[str, Optional[float]], key: Optional[str], *rest) -> None:
+    """Plan `key` again. The thread outlives a database that does not answer:
+    nothing else would start it again, and every schedule would stop with it.
+    The connector is left without a deadline, so _next plans it, not at once
+    again with a deadline already past."""
+    try:
+        with SessionLocal() as db:
+            work(db, due, key, *rest)
+    except Exception:
+        logger.exception("Scheduler: could not plan the next run")
+        for each in ([key] if key is not None else list(due)):
+            due[each] = None
 
 
 def _loop() -> None:
     global _cleaned
     _cleaned = True
-    close_interrupted_runs()
-    try:
-        with SessionLocal() as db:
-            dropped = runner.purge_staged(db)
-            if dropped:
-                logger.info("Scheduler: %d expired checked file(s) removed", dropped)
-            db.commit()
-    except Exception:
-        logger.exception("Scheduler: could not purge the checked files")
+    _startup_cleanup()
     first = time.monotonic() + max(0.0, settings.first_run_delay)
     due: Dict[str, Optional[float]] = {}
     while True:
@@ -308,18 +329,18 @@ def _loop() -> None:
         try:
             key, options = _requests.get(timeout=timeout)
         except queue.Empty:
+            if next_key is None:
+                continue  # nothing is due: only the planning is tried again
             key, options = next_key, ()
         if key is None:
             return  # stop()
         if key == _REPLAN:
-            with SessionLocal() as db:
-                _replan(db, due, options[0] if options else None)
+            _guarded(_replan, due, options[0] if options else None)
             continue
         with _pending_lock:
             _pending.discard((key, options))
         _run(key, options)
-        with SessionLocal() as db:
-            _after_run(db, key, options, due)
+        _guarded(_after_run, due, key, options)
 
 
 def stop(timeout: float = 5.0) -> None:

@@ -113,9 +113,11 @@ def discard_staged(connector: Connector) -> bool:
 def safe_back(request: Request, default: str = "/") -> str:
     """The page a form was posted from -- its path only, so never out of
     this app, whatever host the proxy in front of it answers on. A browser
-    reads "\\" as "/", and "//host" or "///host" as another site."""
+    reads "\\" as "/", and "//host" or "///host" as another site. Without its
+    `notice`: that one told of the write before this one."""
     referer = urlparse(request.headers.get("referer") or "")
-    back = (referer.path or default) + (f"?{referer.query}" if referer.query else "")
+    query = "&".join(part for part in referer.query.split("&") if part and not part.startswith("notice="))
+    back = (referer.path or default) + (f"?{query}" if query else "")
     if not back.startswith("/") or back.startswith("//") or "\\" in back:
         return default
     return back

@@ -122,9 +122,9 @@ def test_a_manual_run_does_not_move_the_deadline(ticker, db):
     """Only a run that stands for the scheduled one re-plans; a check, an import
     or "Run now" leaves the time of day alone."""
     due = {"ticker": 0.0}
-    scheduler._after_run(db, "ticker", (("dry_run", True), ("trigger", "manual")), due)
-    scheduler._after_run(db, "ticker", (("file", "/tmp/x.csv"), ("trigger", "upload")), due)
-    scheduler._after_run(db, "ticker", (("trigger", "manual"),), due)
+    scheduler._after_run(db, due, "ticker", (("dry_run", True), ("trigger", "manual")))
+    scheduler._after_run(db, due, "ticker", (("file", "/tmp/x.csv"), ("trigger", "upload")))
+    scheduler._after_run(db, due, "ticker", (("trigger", "manual"),))
     assert due == {"ticker": 0.0}
 
 

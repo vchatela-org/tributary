@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,6 +26,7 @@ from sqlalchemy.orm import Session
 from app import influxdb
 from app.config import settings
 from app.connectors.base import Connector, ConnectorError, FileImport, Span
+from app.database import uploads_dir
 from app.influxdb import InfluxError
 from app.models import Cursor, StagedUpload, SyncRun, utcnow
 from app.points import Point, WrittenPoint, encode
@@ -32,6 +34,8 @@ from app.points import Point, WrittenPoint, encode
 logger = logging.getLogger(__name__)
 
 PREVIEW_MAX_LINES = 2000
+# The name an uploaded file is saved under (app/routers/common.queue_upload).
+_UPLOAD_NAME = re.compile(r"[0-9a-f]{32}\.")
 
 # What a run drops of the connector's own series before writing: None for
 # nothing, else {measurement name: the days to replace, None for all of it}.
@@ -143,6 +147,22 @@ def purge_staged(db: Session, ttl_hours: Optional[float] = None) -> int:
         if not Path(row.path).exists() or (row.created_at is not None and row.created_at < cutoff):
             db.delete(row)
             _unlink(row.path)
+            dropped += 1
+    return dropped
+
+
+def purge_orphans(db: Session, before: float) -> int:
+    """Delete the uploaded files no run will read: written before `before` (this
+    process' start, epoch seconds) and held by no check. A restart forgets the
+    queue and cuts the current run, so nothing else would ever delete them, and
+    they hold personal data. Only files named by queue_upload."""
+    held = {Path(row.path).name for row in db.query(StagedUpload).all()}
+    dropped = 0
+    for path in uploads_dir().iterdir():
+        if path.name in held or not _UPLOAD_NAME.match(path.name) or not path.is_file():
+            continue
+        if path.stat().st_mtime < before:
+            _unlink(path)
             dropped += 1
     return dropped
 
