@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.40.7](https://github.com/vchatela-org/tributary/compare/v0.40.6...v0.40.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* **connectors:** count same-second GitHub runs right, keep WHOOP bedtimes across a clock change ([#212](https://github.com/vchatela-org/tributary/issues/212)) ([e513396](https://github.com/vchatela-org/tributary/commit/e5133961923c99b9e90d0d67a5f9d08008cab365))
+* **dashboards:** add up the same day, and take the nap off the sleep need ([#217](https://github.com/vchatela-org/tributary/issues/217)) ([e2db491](https://github.com/vchatela-org/tributary/commit/e2db491869a4ad831f6a788b536d551dfb5e274d))
+* **dashboards:** bound the weekly workouts, show bone as kilograms, offer only the run's feet ([#210](https://github.com/vchatela-org/tributary/issues/210)) ([b9bf5f2](https://github.com/vchatela-org/tributary/commit/b9bf5f290deb20b4fb032b9551aef2321383fe87))
+* runs, bedtimes and nights around a clock change, a lie-in or midnight ([#216](https://github.com/vchatela-org/tributary/issues/216)) ([1a2c0d8](https://github.com/vchatela-org/tributary/commit/1a2c0d8b630c528d75df37581e05560e8074c5c9))
+* **scheduler:** run each scheduled occurrence once ([#213](https://github.com/vchatela-org/tributary/issues/213)) ([dc9f642](https://github.com/vchatela-org/tributary/commit/dc9f642618d2f9c175c49b5e379a97a1873b0257))
+* **scheduler:** survive a database error, delete uploads a restart cut off ([#214](https://github.com/vchatela-org/tributary/issues/214)) ([8ef296d](https://github.com/vchatela-org/tributary/commit/8ef296dfa272935d07707de7e0d069ce86bf409a))
+* **whoop-model:** replace a night that was first read cut short ([#215](https://github.com/vchatela-org/tributary/issues/215)) ([13ee91c](https://github.com/vchatela-org/tributary/commit/13ee91c1e13eaf2d197c2392973123346fa51ee4))
+
 ## [0.40.6](https://github.com/vchatela-org/tributary/compare/v0.40.5...v0.40.6) (2026-12-22)
 
 
