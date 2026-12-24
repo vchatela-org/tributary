@@ -69,7 +69,8 @@ runs are recorded with the trigger *Refresh*. It fits a phone screen.
 A source that only has a "download your data" file is imported from its page.
 Tributary **checks the file first**: nothing is written, the page shows the
 line protocol, and the file is kept so *Import for real* does not ask for it
-again. It lives on the data volume for a day and is deleted once imported. A
+again. It lives on the data volume for a day and is deleted once imported. An
+upload that a restart cut off is deleted at the next start: upload it again. A
 file the check no longer stands for (it was replaced, or a setting changed) is
 refused and asked to be checked again. The check also compares the file with
 what InfluxDB already holds and says how many of its points are **new,

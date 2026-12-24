@@ -43,6 +43,13 @@ _REPLAN = "__replan__"
 # next one" when it ends, and run a second time. Half of cron's finest step.
 EARLY = timedelta(seconds=30)
 
+# How long the thread waits before it tries again to plan a connector, when the
+# database did not answer.
+RETRY_SECONDS = 60.0
+
+# An upload saved before this process started waits for none of its runs.
+_PROCESS_STARTED = time.time()
+
 _requests: "queue.Queue[Tuple[str, Tuple]]" = queue.Queue()
 _pending: set = set()
 _pending_lock = threading.Lock()
@@ -112,6 +119,9 @@ def _startup_cleanup() -> None:
             db.commit()
             if dropped:
                 logger.info("Scheduler: %d expired checked file(s) removed", dropped)
+            orphans = runner.purge_orphans(db, _PROCESS_STARTED)
+            if orphans:
+                logger.info("Scheduler: %d uploaded file(s) of interrupted runs removed", orphans)
     except Exception:
         logger.exception("Scheduler: could not purge the checked files")
 
@@ -232,12 +242,14 @@ def _replan(db: Session, due: Dict[str, Optional[float]], key: Optional[str] = N
 
 def _run(key: str, options: Tuple) -> None:
     connector = connectors.get(key)
-    opts = dict(options)
-    if connector is None or not (connector.is_configured() or opts.get("file")
-                                 or opts.get("promoted_from") is not None):
+    if connector is None:
         return
+    opts = dict(options)
     started = time.monotonic()
     try:
+        # In the try: an OAuth connector reads the database to tell.
+        if not (connector.is_configured() or opts.get("file") or opts.get("promoted_from") is not None):
+            return
         with SessionLocal() as db:
             record = runner.run(db, connector, **opts)
             # Read while the session is open: attributes expire on commit.
@@ -266,10 +278,12 @@ def _after_run(db: Session, key: str, options: Tuple, due: Dict[str, Optional[fl
 def _next(due: Dict[str, Optional[float]], first: float) -> Tuple[Optional[str], Optional[float]]:
     """The connector due next and how long until then (None: nothing
     scheduled, wait for a request). A connector with no deadline yet (registered
-    after the start) is planned like the others, at the first-run delay."""
+    after the start) is planned like the others, at the first-run delay. No key
+    but a wait: a connector could not be planned, try again then."""
     for connector in connectors.all_connectors():
         due.setdefault(connector.key, None)
     pending = [key for key, at in due.items() if at is None and connectors.get(key) is not None]
+    unplanned = False
     if pending:
         # The cron needs a session; only the connectors without a deadline do
         # (the first pass, and a connector registered after the start).
@@ -280,27 +294,41 @@ def _next(due: Dict[str, Optional[float]], first: float) -> Tuple[Optional[str],
                     due[key] = plan(db, connectors.get(key), mono, max(0.0, first - mono))
         except Exception:
             logger.exception("Scheduler: could not plan the new connectors")
+            unplanned = True
     enabled = {key: at for key, at in due.items()
                if at is not None and connectors.get(key) is not None}
     if not enabled:
-        return None, None
+        return None, RETRY_SECONDS if unplanned else None
     key = min(enabled, key=enabled.get)
-    return key, max(0.0, enabled[key] - time.monotonic())
+    timeout = max(0.0, enabled[key] - time.monotonic())
+    if unplanned and timeout > RETRY_SECONDS:
+        return None, RETRY_SECONDS
+    return key, timeout
 
+
+def _plan_again(due: Dict[str, Optional[float]], key: Optional[str], options: Optional[Tuple] = None) -> bool:
+    """Plan `key` again, after its run (`options`: that run's) or a new schedule.
+    False when it could not be: the connector is then left without a deadline,
+    for _next to plan. Never raises: nothing starts the thread again, so every
+    schedule would stop with it until a restart."""
+    try:
+        with SessionLocal() as db:
+            if options is None:
+                _replan(db, due, key)
+            else:
+                _after_run(db, key, options, due)
+        return True
+    except Exception:
+        logger.exception("Scheduler: could not plan the next run")
+        for each in ([key] if key is not None else list(due)):
+            due[each] = None
+        return False
 
 
 def _loop() -> None:
     global _cleaned
     _cleaned = True
-    close_interrupted_runs()
-    try:
-        with SessionLocal() as db:
-            dropped = runner.purge_staged(db)
-            if dropped:
-                logger.info("Scheduler: %d expired checked file(s) removed", dropped)
-            db.commit()
-    except Exception:
-        logger.exception("Scheduler: could not purge the checked files")
+    _startup_cleanup()
     first = time.monotonic() + max(0.0, settings.first_run_delay)
     due: Dict[str, Optional[float]] = {}
     while True:
@@ -308,18 +336,21 @@ def _loop() -> None:
         try:
             key, options = _requests.get(timeout=timeout)
         except queue.Empty:
+            if next_key is None:
+                continue  # nothing is due: only the planning is tried again
             key, options = next_key, ()
         if key is None:
             return  # stop()
         if key == _REPLAN:
-            with SessionLocal() as db:
-                _replan(db, due, options[0] if options else None)
-            continue
-        with _pending_lock:
-            _pending.discard((key, options))
-        _run(key, options)
-        with SessionLocal() as db:
-            _after_run(db, key, options, due)
+            planned = _plan_again(due, options[0] if options else None)
+        else:
+            with _pending_lock:
+                _pending.discard((key, options))
+            _run(key, options)
+            planned = _plan_again(due, key, options)
+        if not planned:
+            # A run that could not be recorded still looks missed: not at once again.
+            first = time.monotonic() + RETRY_SECONDS
 
 
 def stop(timeout: float = 5.0) -> None:
