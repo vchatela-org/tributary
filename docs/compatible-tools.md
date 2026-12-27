@@ -106,7 +106,7 @@ anything in front of it, answers:
 |---|---|---|
 | `TRIBUTARY_FITBIT_GRAFANA_REFRESH_URL` | – | fitbit-grafana's refresh hook. Unset: its data is read as it is, and its freshness line says how old it is. |
 | `TRIBUTARY_FITBIT_GRAFANA_REFRESH_TOKEN` | – | Sent as `Authorization: Bearer` to that hook. |
-| `TRIBUTARY_GARMIN_GRAFANA_REFRESH_URL` | – | garmin-grafana's refresh hook (garmin-grafana already looks for a new upload every 5 minutes). |
+| `TRIBUTARY_GARMIN_GRAFANA_REFRESH_URL` | – | garmin-grafana's refresh hook. Unset: its data is read as it is, and its freshness line says how old it is. |
 | `TRIBUTARY_GARMIN_GRAFANA_REFRESH_TOKEN` | – | Sent as `Authorization: Bearer` to that hook. |
 | `TRIBUTARY_REFRESH_TIMEOUT_SECONDS` | `300` | How long a hook may take to answer, and how long a refresh waits for each of its runs. |
 
