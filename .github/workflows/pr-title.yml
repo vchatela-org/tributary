@@ -11,4 +11,4 @@ permissions: {}
 
 jobs:
   title:
-    uses: vchatela-org/shared-workflows/.github/workflows/pr-title.yml@ff83bdb6c5eace2d2d51b50d889ce343210e9781 # v2.0.2
+    uses: vchatela-org/shared-workflows/.github/workflows/pr-title.yml@261120b54a12588b01ba687d675aeb03f5198d55 # v2.0.3
