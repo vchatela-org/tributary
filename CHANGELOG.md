@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.40.8](https://github.com/vchatela-org/tributary/compare/v0.40.7...v0.40.8) (2026-12-29)
+
+
+### Dependencies
+
+* bump chainguard/python from `db6cb49` to `5e91a38` ([#222](https://github.com/vchatela-org/tributary/issues/222)) ([a84554b](https://github.com/vchatela-org/tributary/commit/a84554b7fcee9c44d7880d93b7828130a998a8de))
+* bump fastapi from 0.168.3 to 0.168.5 ([#226](https://github.com/vchatela-org/tributary/issues/226)) ([d08faa2](https://github.com/vchatela-org/tributary/commit/d08faa2490d6f6b77f5d9ded5e17a086b6f7e73f))
+
 ## [0.40.7](https://github.com/vchatela-org/tributary/compare/v0.40.6...v0.40.7) (2026-12-24)
 
 
